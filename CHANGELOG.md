@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.7.0
+
+### Security and compatibility
+
+* Require TLS 1.2 or newer in the native helper and build release binaries
+  against pinned OpenSSL 3.5.10. Server redirects require verified TLS.
+* Reject `Encrypt=Strict`, ambiguous security options and embedded NULs.
+  Use `Encrypt=true` with certificate verification for TDS 7.4.
+* Verify cached and local native helpers. Windows verifies private copies
+  and recovers missing debugger assets from the pinned build-hook cache.
+  Custom builds require both an absolute `MSSQL_TLS_LIBRARY` and a trusted
+  `MSSQL_TLS_LIBRARY_SHA256` digest. The hook accepts pinned local builds
+  only when `local_only` is enabled.
+* Bound buffered responses to a 128 MiB budget and one million rows by
+  default. Limit error collections to 256 entries. Use `queryStream` for
+  large results or configure `MssqlProtocolLimits`.
+* Validate RPC names and OUTPUT type declarations, and quote table type
+  identifiers. Bind values separately from SQL metadata.
+* Omit raw server messages, rows and returned values from default
+  diagnostics. Applications can still inspect the original typed fields.
+
+### Testing and releases
+
+* Restrict integration tests to labelled, disposable, loopback-only Docker
+  instances. Test runners generate fresh credentials by default.
+* Exclude development fixtures and binaries from pub archives. Verify the
+  file list and require a native CycloneDX inventory before publication.
+* Pin CI actions and check for OpenSSL maintenance releases.
+
 ## 0.5.13
 
 * Query timeouts cover both sending the request and reading the response.

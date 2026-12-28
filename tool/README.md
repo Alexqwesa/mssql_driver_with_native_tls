@@ -21,17 +21,13 @@ The desktop scripts also run the helper's C++ tests before installing it.
   (`C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat`)
 - CMake ≥ 3.24 on `PATH`
 - Ninja on `PATH`
-- OpenSSL development libraries, preferably static. You can install them with
-  `choco install openssl`. If CMake can't find OpenSSL, set its location.
-
-  ```powershell
-  $env:OPENSSL_ROOT_DIR = 'C:\Program Files\OpenSSL-Win64'
-  ```
+- Native Windows Perl. Build OpenSSL 3.5.10 in the x64 Visual Studio
+  developer shell with `.\tool\build_openssl_windows.ps1`.
 
 ### Linux dependencies
 
 - C++ compiler (`g++` / `clang++`)
-- CMake ≥ 3.24, Ninja, OpenSSL development libraries
+- CMake ≥ 3.24, Ninja, OpenSSL 3.5.10 or newer development libraries
 - On openSUSE, the script auto-detects `/usr/lib64/libcrypto.so` when needed.
   Override with `OPENSSL_ROOT_DIR`, `OPENSSL_CRYPTO_LIBRARY`, `OPENSSL_SSL_LIBRARY`.
 
@@ -51,10 +47,10 @@ For Android, set `ANDROID_NDK_HOME` and run `tool/build_android_native.sh`.
 On macOS with Xcode, `tool/build_apple_native.sh` builds macOS arm64 and x64
 libraries plus iOS device and simulator libraries.
 
-During development and CI, `hook/build.dart` prefers local builds in
-`native/bin/` or `dist/<platform>/`. Otherwise it downloads the helper from
-the pinned GitHub release and checks its SHA-256 hash against the package
-pins. The manual native-assets workflow builds the precompiled helpers for
+The hook defaults to the pinned release. Set `local_only` to use staged
+files that match the pins. For a custom runtime build, supply an absolute
+`MSSQL_TLS_LIBRARY` and the corresponding `MSSQL_TLS_LIBRARY_SHA256`.
+The manual native-assets workflow builds the precompiled helpers for
 every platform listed under *Native TLS helper* in the README. See
 [DEV_README.md](../DEV_README.md) for pinning and publishing instructions.
 
@@ -72,8 +68,9 @@ bash tool/full_tests.sh           # live stack on 14334/14335
 bash tool/full_tests.sh --matrix  # 2017/2019/2022/2025 matrix
 ```
 
-`full_tests.sh` falls back to `DOCKER_HOST=unix:///var/run/docker.sock` when the
-configured Docker socket (for example Rancher Desktop) is unavailable.
+Both scripts verify the local Docker target. They generate a disposable
+SQL password by default and test the helper they just built. The debug
+and benchmark tools require the same verified local test environment.
 
 ## `profile_bench.dart`
 
@@ -88,12 +85,13 @@ average time in microseconds and the total elapsed time for each operation.
 
 ### Run directly
 
-Use the same Docker container as the live tests. The benchmark connects with
+Start the [live test pair](../README_TESTS.md) and supply the same test-only credentials. The benchmark connects with
 `encrypt: false`, so run it only against a trusted local development server.
 
 #### PowerShell
 
 ```powershell
+$env:MSSQL_LIVE_TESTS = '1'
 $env:MSSQL_HOST = "127.0.0.1"
 $env:MSSQL_PORT = "14334"
 $env:MSSQL_USER = "sa"
@@ -107,10 +105,11 @@ dart run tool/profile_bench.dart
 #### Bash
 
 ```bash
+export MSSQL_LIVE_TESTS=1
 export MSSQL_HOST=127.0.0.1
 export MSSQL_PORT=14334
 export MSSQL_USER=sa
-export MSSQL_PASSWORD="$MSSQL_SA_PASSWORD"
+export MSSQL_PASSWORD="${MSSQL_SA_PASSWORD:?Set the disposable test credential}"
 export MSSQL_DATABASE=master
 
 dart pub get

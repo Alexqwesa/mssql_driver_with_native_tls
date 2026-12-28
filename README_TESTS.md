@@ -34,9 +34,11 @@ the pinned assets.
 - Visual Studio 2022 with the C++ desktop workload (`VsDevCmd.bat`)
 - CMake ≥ 3.24
 - Ninja
-- OpenSSL (`choco install openssl`, or set `OPENSSL_ROOT_DIR`)
+- Native Windows Perl for the pinned OpenSSL 3.5.10 build
 
 ```powershell
+# From an x64 Visual Studio developer shell
+.\tool\build_openssl_windows.ps1
 .\tool\build_native.ps1
 ```
 
@@ -45,7 +47,7 @@ The script builds the shared library, runs the C++ CTest suite, and copies
 
 ### Linux
 
-Install a C++ compiler, CMake, Ninja, and the OpenSSL development headers.
+Install a C++ compiler, CMake, Ninja, and OpenSSL 3.5.10 or newer development libraries.
 
 ```bash
 bash tool/build_native.sh
@@ -74,7 +76,7 @@ android/app/src/main/jniLibs/x86_64/libmssql_tls.so
 ```
 
 For a local build, install Android NDK r27 or a compatible NDK, CMake, Ninja,
-Perl, Make, and curl. The script downloads OpenSSL 3.5.7 and verifies its
+Perl, Make, and curl. The script downloads OpenSSL 3.5.10 and verifies its
 SHA-256 hash before compiling. It links OpenSSL and the C++ runtime statically.
 
 ```bash
@@ -109,23 +111,19 @@ On Linux, omit the flag to run the smaller live stack.
 bash tool/full_tests.sh
 ```
 
-When you're done, stop the matrix with the command for your shell.
-
-```powershell
-docker compose -f .\docker-compose.matrix.yml down
-```
-
-```bash
-docker compose -f docker-compose.matrix.yml down
-```
+Each runner generates a fresh test password unless you supply a dedicated
+`MSSQL_SA_PASSWORD` in its environment. For repeat runs with the same
+containers, keep the same disposable credential in your local secret store.
+Compose requires this variable even for teardown. Confirm the Docker
+context and container identities before removing disposable resources.
 
 The matrix uses ports 14170/14171 (2017), 14190/14191 (2019), 14220/14221
 (2022), and 14250/14251 (2025). You can run it alongside the smaller stack
 on 14334/14335.
 
-SQL Server 2012 through 2016 have no official Linux container images. To test
-those versions, point the usual `MSSQL_*` environment variables at dedicated
-Windows test instances.
+The live test gate accepts only the local Docker socket or named pipe, the
+expected loopback port mappings and labelled disposable containers without
+database mounts. Remote hosts and unrelated SQL instances are rejected.
 
 ## Live SQL Server tests
 
@@ -136,53 +134,33 @@ The live Compose stack starts two containers.
 | `mssql-dart-live` | **14334** | Most of `test/live` (default `MSSQL_PORT` / `encrypt: false`) |
 | `mssql-dart-live-force-tls` | **14335** | `tls_force_encrypt_stress_test.dart` (`encrypt: true` and a cleartext rejection check, port set by `MSSQL_FORCE_TLS_PORT`) |
 
-```powershell
-Copy-Item .env.example .env   # once
-docker compose --env-file .env -f docker-compose.live.yml up -d --build
+Use `bash tool/full_tests.sh` on Linux for this pair. The Windows runner
+`.\tool\full_tests.ps1` starts the full matrix. To start only the two live containers manually, set
+`MSSQL_SA_PASSWORD` to a fresh test-only secret through your local secret
+manager. Pass the same secret to the Dart process through `MSSQL_PASSWORD`.
+Keep it out of command arguments and IDE run profiles.
 
+```powershell
+dart tool/test_sql_target.dart live
+if ($LASTEXITCODE) { throw 'Unsafe test target' }
+docker compose -f docker-compose.live.yml up -d --build
+```
+
+Once both SQL Server instances are ready, run the suite in the same shell.
+
+```powershell
 $env:MSSQL_LIVE_TESTS = '1'
 $env:MSSQL_HOST = '127.0.0.1'
+$env:MSSQL_PORT = '14334'
+$env:MSSQL_FORCE_TLS_PORT = '14335'
+$env:MSSQL_DATABASE = 'master'
 $env:MSSQL_USER = 'sa'
 $env:MSSQL_PASSWORD = $env:MSSQL_SA_PASSWORD
 $env:MSSQL_TRUST_SERVER_CERTIFICATE = '1'
-# Defaults: MSSQL_PORT=14334, MSSQL_ENCRYPT=0
-
-dart test test/live --concurrency=1
-
-docker compose --env-file .env -f docker-compose.live.yml down
-```
-
-Both containers use SQL Server 2022 by default. To test another release,
-set `MSSQL_LIVE_IMAGE` in the shell or in `.env` before running Compose.
-
-```powershell
-$env:MSSQL_LIVE_IMAGE = 'mcr.microsoft.com/mssql/server:2019-latest'
-docker compose --env-file .env -f docker-compose.live.yml up -d --build
-
-$env:MSSQL_LIVE_IMAGE = 'mcr.microsoft.com/mssql/server:2025-latest'
-docker compose --env-file .env -f docker-compose.live.yml up -d --build
-```
-
-The Linux image must use the standard `/var/opt/mssql` layout, run SQL Server
-as the `mssql` user, and allow OpenSSL installation during the live-test build.
-
-Set `MSSQL_PASSWORD` whenever you enable `MSSQL_LIVE_TESTS=1`. Never use
-production credentials. The stack has no persistent volume, so
-`docker compose down` deletes both containers and their data.
-
-On Linux, the test script starts the stack and runs the suite.
-
-```bash
-bash tool/full_tests.sh
-```
-
-To run those steps manually, start Compose before enabling live tests.
-
-```bash
-cp -n .env.example .env
-docker compose --env-file .env -f docker-compose.live.yml up -d --build
-export MSSQL_LIVE_TESTS=1 MSSQL_HOST=127.0.0.1 \
-  MSSQL_USER=sa MSSQL_PASSWORD="$MSSQL_SA_PASSWORD" \
-  MSSQL_TRUST_SERVER_CERTIFICATE=1
 dart test test/live --concurrency=1
 ```
+
+Both services use SQL Server 2022 by default. `MSSQL_LIVE_IMAGE` selects a
+different local test image. The checked-in TLS fixture is public test data.
+Never trust it outside the disposable test stack. Removing these containers
+deletes their data.

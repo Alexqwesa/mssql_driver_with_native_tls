@@ -38,12 +38,11 @@ Set build hook overrides in the application's `pubspec.yaml`.
 hooks:
   user_defines:
     mssql_driver_with_native_tls:
-      release_tag: v0.5.5   # must have matching in-package SHA-256 pins
-      local_only: true      # require a platform helper under native/bin or dist
-      force_download: true  # ignore local helpers and download the pinned asset
+      local_only: true  # require a pinned file in native/bin, dist or the cache
 ```
 
-Omit `release_tag` to use `nativeTlsPinnedReleaseTag` from the installed
+Use `force_download: true` alone to refresh the cache. The hook rejects
+`force_download` combined with `local_only`. Omit `release_tag` to use `nativeTlsPinnedReleaseTag` from the installed
 package. The hook accepts an override only if the package contains matching
 SHA-256 pins.
 
@@ -58,12 +57,13 @@ require a patched Dart SDK. The published pure-Dart
 
 ## Native TLS — local build
 
-At runtime, the loader looks for the helper in this order.
-
-1. The path in `MSSQL_TLS_LIBRARY`
-2. The code asset from `hook/build.dart` (`DynamicLibrary.codeAsset`)
-3. The library name in the app bundle or the platform linker's search path
-4. A local build in `native/bin/<platform>/` or `dist/<platform>/<slice>/`
+The build hook verifies every selected library against the package pin.
+Only `local_only` opts in to files staged under `native/bin` or `dist`.
+The runtime uses the verified code asset by default. For a development
+build, set `MSSQL_TLS_LIBRARY` to the absolute library path and
+`MSSQL_TLS_LIBRARY_SHA256` to its trusted 64-character SHA-256 digest.
+This runtime override leaves build hook verification in place.
+The full test scripts set both variables for the helper they just built.
 
 On Windows, each `dart run` or `dart test` copies the DLL from the hook cache
 into `.dart_tool\lib` without downloading it again. Windows can't replace a
@@ -76,11 +76,11 @@ The loader avoids that lock by opening a private copy in
 - Visual Studio 2022 with the C++ desktop workload (needs `VsDevCmd.bat`)
 - [CMake](https://cmake.org/) ≥ 3.24
 - [Ninja](https://ninja-build.org/)
-- OpenSSL (e.g. `choco install openssl`, or set `OPENSSL_ROOT_DIR`)
+- Native Windows Perl and OpenSSL 3.5.10 or later
 
 ```powershell
-# optional if OpenSSL is not on the default path:
-# $env:OPENSSL_ROOT_DIR = 'C:\Program Files\OpenSSL-Win64'
+# In the x64 Visual Studio developer shell, build the pinned OpenSSL once.
+.\tool\build_openssl_windows.ps1
 .\tool\build_native.ps1
 ```
 
@@ -98,13 +98,13 @@ docker build --pull --platform linux/amd64 -f native/linux-x64.Dockerfile \
 
 The build runs the native TLS tests on Debian 12 and exports
 `build/linux-glibc236/libmssql_tls.so`. For an existing application bundle,
-copy it over the bundled helper in the runtime image, or install it separately
-and set `MSSQL_TLS_LIBRARY` to its absolute path before starting the service.
+install it separately and configure both runtime override variables before
+starting the service.
 To ship a new baseline through pub.dev, run **Release native assets** for the
 new package version. The build hook will use the new binary and hash.
 
 For a local build, install a C++17 toolchain, CMake ≥ 3.24, Ninja, and the
-OpenSSL headers (`libssl-dev` on Debian or Ubuntu).
+OpenSSL 3.5.10 or newer development headers and libraries.
 
 ```bash
 bash tool/build_native.sh
@@ -183,9 +183,11 @@ for Windows, Linux, Android, macOS, and iOS, then commits any changed pins
 (`ci: pin native TLS SHA-256 for vX.Y.Z`). It pushes the annotated `vX.Y.Z`
 tag, uploads and attests the same binaries, and starts **Publish** on the tag.
 
-The first release with macOS and iOS support required this workflow because
-`v0.5.5` had no Apple ZIPs or SHA-256 pins. Later Dart-only releases can
-reuse a native release that includes them.
+**0.7.0 requires a full native release.** The previous pins refer to the
+earlier native build until this workflow replaces them. The workflow
+checks the OpenSSL version in all ten helpers and attests `native.cdx.json`
+alongside the archives. The publish job rebuilds the inventory from the
+pinned archives and requires an exact match.
 
 ### If only Dart code or documentation changed
 
@@ -215,7 +217,7 @@ build hook downloads the pinned native release, even if its tag is older.
 
 If `gh workflow run` returns 404 or reports
 `workflow release_native_assets.yml not found on the default branch`, copy
-`.github/workflows/release_native_assets.yml` and `native-tls-build.yml` to
+`.github/workflows/release_native_assets.yml`, `native-tls-build.yml` and `dependency-check.yml` to
 `main` and push. This registers the workflow on the default branch. Keep
 `--ref` or **Use workflow from** set to the release branch.
 
@@ -231,17 +233,17 @@ draft. A new run can't reuse the tag.
 
 ```bash
 # write / refresh pins from CI artifact directory
-dart run tool/update_native_tls_pins.dart --from-dir path/to/mssql-tls-artifacts --require-all
+dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart --from-dir path/to/mssql-tls-artifacts --require-all
 
 # verify artifacts match the committed manifest (tags use --require-all)
-dart run tool/update_native_tls_pins.dart --from-dir path/to/mssql-tls-artifacts --check --require-all
+dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart --from-dir path/to/mssql-tls-artifacts --check --require-all
 ```
 
 ## Encrypted transfer benchmark
 
-Set `MSSQL_HOST`, `MSSQL_PORT`, `MSSQL_USER`, and `MSSQL_PASSWORD` for a test
-database. For the repository's self-signed SQL Server fixture, also set
-`MSSQL_TRUST_SERVER_CERTIFICATE=1`.
+Start the disposable local SQL Server pair and configure the live test
+environment as described in [README_TESTS.md](README_TESTS.md). The
+benchmark verifies the target before connecting.
 
 Run `dart run tool/benchmark_tls_transfer.dart` to transfer 128 MiB in each
 direction over TLS using a session-local table. Pass a row count to change
