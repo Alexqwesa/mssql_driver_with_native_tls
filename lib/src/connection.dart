@@ -1237,8 +1237,7 @@ class MssqlConnection {
       if (!requireTls) {
         throw MssqlException(
           'Server requires encryption, but encrypt: false was set. '
-          'Pass encrypt: true (and trustServerCertificate: true for '
-          'self-signed certificates).',
+          'Enable encryption and configure the trusted CA for this server.',
         );
       }
       await _upgradeTls();

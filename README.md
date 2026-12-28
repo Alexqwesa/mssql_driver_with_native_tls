@@ -23,8 +23,10 @@ prebuilt helper from the GitHub release pinned by the package. On
 install CMake or OpenSSL. Cleartext connections (`encrypt: false`) use only
 Dart and TCP.
 
-To load a specific library, set `MSSQL_TLS_LIBRARY` to its path. See
-[DEV_README.md](DEV_README.md) for offline builds, local helpers, tests, and
+If you supply your own helper, set `MSSQL_TLS_LIBRARY` to its absolute path
+and `MSSQL_TLS_LIBRARY_SHA256` to the expected SHA-256 from a trusted build.
+The runtime verifies the file before opening it. See
+[DEV_README.md](https://github.com/Alexqwesa/mssql-dart/blob/mssql_driver_with_native_tls/DEV_README.md) for offline builds, local helpers, tests, and
 releases.
 
 ## Choosing a SQL Server package
@@ -110,18 +112,22 @@ await conn.close();
 
 ## LAN and on-premises connections
 
-The defaults cover local SQL Server, Docker Edge, and production deployments.
+Use a server name covered by the certificate and a trusted CA. For a private
+CA, supply `trustedCertificateFile` or `trustedCertificateDirectory`. Keep
+certificate verification enabled for production and for server redirects.
+The driver rejects `Encrypt=Strict` because it requires TDS 8.0. Specify
+`Encrypt=true` for verified TLS over TDS 7.4. Supply each TLS option once.
 
 ### Connection strings
 
 ```dart
 final conn = await MssqlConnection.connectFromString(
   'Server=10.0.0.5,1433;Database=app;User Id=sa;Password=…;'
-  'Encrypt=false;TrustServerCertificate=true;App Name=my-pos;',
+  'Encrypt=true;TrustServerCertificate=false;App Name=my-pos;',
 );
 // Named instance (SQL Browser UDP 1434 when port omitted):
 // Server=sql01\SQLEXPRESS;User Id=sa;Password=…;Encrypt=false;
-// URL form: sqlserver://sa:…@10.0.0.5:1433?database=app&encrypt=false
+// URL form: sqlserver://sa:…@10.0.0.5:1433?database=app&encrypt=true
 ```
 
 Use `User Id=DOMAIN\user` for NTLM. To create a pool configuration from the
@@ -135,7 +141,7 @@ final conn = await MssqlConnection.connect(
   user: 'sa',
   password: '…',
   database: 'app',
-  encrypt: false, // or true + trustServerCertificate for LAN TLS
+  encrypt: true,
   appName: 'my-pos',          // sys.dm_exec_sessions.program_name
   timeout: Duration(seconds: 10),       // full login handshake
   queryTimeout: Duration(seconds: 30),  // Attention + drain on expiry
@@ -145,18 +151,19 @@ await conn.query('SELECT 1', const {}, Duration(seconds: 2)); // per-call
 
 ### Protocol limits
 
-By default, the driver limits how much memory it allocates for sizes reported
-by the server. If you read large LOBs, raise the relevant limits or use
-`MssqlProtocolLimits.sqlServerMaximums` for SQL Server's documented maximums.
-`MssqlProtocolLimits.unlimited` restores the previous behavior without size
-limits.
+Buffered responses have a 128 MiB budget for payload and row references,
+a limit of one million rows and a cap of 256 errors. The byte budget is
+an estimate. Process memory can exceed it. Use `queryStream` for larger
+results. Streaming retains the per-value limits. Adjust individual limits
+to fit the application. Both `MssqlProtocolLimits.sqlServerMaximums` and
+`MssqlProtocolLimits.unlimited` disable the aggregate limits.
 
 ```dart
 final conn = await MssqlConnection.connect(
   host: '10.0.0.5',
   user: 'sa',
   password: '…',
-  encrypt: false,
+  encrypt: true,
   // Limits below are equivalent to the default: const MssqlProtocolLimits().
   protocolLimits: const MssqlProtocolLimits(
     maximumTokenBytes: 16 * 1024 * 1024,
@@ -164,6 +171,9 @@ final conn = await MssqlConnection.connect(
     maximumPlpChunkBytes: 4 * 1024 * 1024,
     maximumColumns: 4096,
     maximumResultSets: 256,
+    maximumBufferedBytes: 128 * 1024 * 1024,
+    maximumBufferedRows: 1000000,
+    maximumErrors: 256,
   ),
 );
 ```
@@ -176,7 +186,7 @@ final pool = MssqlPool(MssqlPoolConfig(
   user: 'sa',
   password: '…',
   database: 'app',
-  encrypt: false,
+  encrypt: true,
   validateOnAcquire: true, // default — SELECT 1; discard dead sockets
   resetOnRelease: true,    // default — TDS RESETCONNECTION (clears #temp / USE)
 ));
@@ -198,7 +208,7 @@ await MssqlConnection.connect(
   host: r'sql01\SQLEXPRESS', // or host: 'sql01', instanceName: 'SQLEXPRESS'
   user: 'sa',
   password: '…',
-  encrypt: false,
+  encrypt: true,
 );
 // Explicit port skips Browser: r'sql01\SQLEXPRESS,15001'
 ```
@@ -262,7 +272,7 @@ await MssqlConnection.connectNtlm(
   user: 'bob',
   password: '…',
   encrypt: true,
-  trustServerCertificate: true,
+  trustServerCertificate: false,
 );
 ```
 
@@ -290,7 +300,7 @@ final pool = MssqlPool(MssqlPoolConfig(
   host: '10.0.0.5',
   user: 'sa',
   password: '…',
-  encrypt: false,
+  encrypt: true,
   connectRetries: 2,
   onInfoMessage: (info) => print(info.message),
 ));
@@ -388,7 +398,7 @@ final conn = await MssqlConnection.connect(
   host: '10.0.0.5',
   user: 'sa',
   password: '…',
-  encrypt: false,
+  encrypt: true,
   keepAlive: Duration(seconds: 30), // TCP keepalive (0 = off)
   sessionInitSql: 'SET XACT_ABORT ON; SET LOCK_TIMEOUT 5000;',
 );
@@ -398,7 +408,7 @@ final pool = MssqlPool(MssqlPoolConfig(
   host: '10.0.0.5',
   user: 'sa',
   password: '…',
-  encrypt: false,
+  encrypt: true,
   keepAlive: Duration(seconds: 30),
   sessionInitSql: 'SET XACT_ABORT ON;',
 ));
@@ -419,7 +429,7 @@ final conn = await MssqlConnection.connect(
   password: 'P@ssw0rd',  // required
   database: 'MyDb',       // optional, default ''
   encrypt: true,          // optional, default true; set false for local dev containers
-  trustServerCertificate: false, // optional, accept self-signed certs
+  trustServerCertificate: false, // verify the server certificate
   timeout: Duration(seconds: 15), // optional, full login handshake (default 15s)
   queryTimeout: Duration(seconds: 30), // optional, default query deadline
   appName: 'mssql-dart',  // optional, program_name in DMVs
@@ -730,6 +740,17 @@ Both keyword connection strings and `sqlserver://` URLs accept `Encrypt`,
 You can also set these options on `MssqlPoolConfig` or use
 `MssqlPoolConfig.fromConnectionString`.
 
+## Migrating to 0.7.0
+
+- Keep variable values in bound parameters. Use simple parameter names,
+  supported SQL types for OUTPUT parameters and one- or two-part table type
+  names for TVPs. Invalid metadata fails before the request is sent.
+- Use error codes and typed properties for diagnostics. The default string
+  representation omits server messages and returned values. Treat the raw
+  fields as sensitive.
+- Use the bundled native asset or configure both override variables above.
+  Desktop builds no longer search the working directory for a library.
+
 ## Requirements
 
 - Dart SDK >= 3.13
@@ -738,7 +759,7 @@ You can also set these options on `MssqlPoolConfig` or use
 - Azure SQL Database / Azure SQL Edge
 - Access from the Dart process to port 1433 or your custom SQL Server port
 - For `encrypt: true`, network access on the first build so `hook/build.dart`
-  can download the helper, or a [local build](DEV_README.md)
+  can download the helper, or a [local build](https://github.com/Alexqwesa/mssql-dart/blob/mssql_driver_with_native_tls/DEV_README.md)
 
 ## Native TLS helper
 
@@ -746,7 +767,10 @@ The helper is an OpenSSL shared library. Several Dart package versions can
 use the same native release, so its tag may be older than the package version.
 The build hook rejects downloads that don't match both the SHA-256 pins in
 `lib/src/native_tls/native_tls_pins.dart` and the archive's `SHA256SUMS`.
-Each release binary also has a GitHub artifact attestation.
+The hook also checks the digest of cached helpers and any local helper
+selected with `local_only`. Each release includes GitHub artifact
+attestations and a CycloneDX inventory. Release helpers require TLS 1.2
+or later.
 
 | Platform | Library | Release asset |
 | --- | --- | --- |
@@ -760,7 +784,7 @@ Flutter bundles and signs Apple code assets with the app. If your iOS app
 connects to SQL Server on the local network, explain why in
 `NSLocalNetworkUsageDescription` in `Info.plist`.
 
-See [DEV_README.md](DEV_README.md) for local builds, CI artifacts, tests,
+See [DEV_README.md](https://github.com/Alexqwesa/mssql-dart/blob/mssql_driver_with_native_tls/DEV_README.md) for local builds, CI artifacts, tests,
 and releases.
 
 ## Limitations
