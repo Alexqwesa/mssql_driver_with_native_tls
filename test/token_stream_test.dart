@@ -685,6 +685,52 @@ void main() {
       );
     });
 
+    test('buffered limits span result sets and leave streaming available', () async {
+      final body = [
+        ..._colMetaInt('a'), ..._rowInt(1),
+        ..._doneToken(flags: doneFlagMore),
+        ..._colMetaInt('b'), ..._rowInt(2), ..._doneToken(),
+      ];
+      for (final limits in [
+        const MssqlProtocolLimits(maximumBufferedRows: 1),
+        MssqlProtocolLimits(maximumBufferedBytes: body.length - 1),
+      ]) {
+        final fed = await _openWithBody(body, limits: limits);
+        addTearDown(fed.pair.close);
+        await expectLater(TokenStream(fed.buf).processAllQueryResponses(),
+            throwsA(isA<MssqlProtocolLimitException>()));
+        final streamed = await _openWithBody(body, limits: limits);
+        addTearDown(streamed.pair.close);
+        final rows = await TokenStream(streamed.buf).streamQueryResponse().toList();
+        expect(rows.single.$2, [1]);
+      }
+    });
+
+    test('error collection is bounded', () async {
+      final fed = await _openWithBody([
+        ..._errorToken(number: 1, message: 'first'),
+        ..._errorToken(number: 2, message: 'second'),
+        ..._doneToken(),
+      ], limits: const MssqlProtocolLimits(maximumErrors: 1));
+      addTearDown(fed.pair.close);
+      await expectLater(TokenStream(fed.buf).processAllQueryResponses(),
+          throwsA(isA<MssqlProtocolLimitException>()));
+    });
+
+    test('readAll checks the running size before the end of a message', () async {
+      final pair = await TdsSocketPair.open();
+      addTearDown(pair.close);
+      final buf = TdsBuffer(pair.client,
+          limits: const MssqlProtocolLimits(maximumTokenBytes: 3));
+      for (var i = 0; i < 2; i++) {
+        await tdsSend(pair.server,
+            tdsPacket(type: packReply, body: [1, 2], eom: false));
+      }
+      await buf.beginRead();
+      await expectLater(buf.readAll().timeout(const Duration(seconds: 2)),
+          throwsA(isA<MssqlProtocolLimitException>()));
+    });
+
     test('result set count respects maximumResultSets', () async {
       final body = [
         ..._colMetaInt('a'),

@@ -78,6 +78,7 @@ class TokenStream {
   /// Last `RETURN` status (`tokenReturnStatus` 0x79) from the most recent
   /// response parse. Cleared at the start of each query response method.
   int? lastReturnStatus;
+  int _outputBytes = 0;
 
   /// OUTPUT parameter values from `tokenReturnValue` (0xAC), keyed without `@`.
   final Map<String, Object?> lastReturnValues = {};
@@ -94,6 +95,7 @@ class TokenStream {
   void _clearReturnState() {
     lastReturnStatus = null;
     lastReturnValues.clear();
+    _outputBytes = 0;
     lastResponseCancelled = false;
   }
 
@@ -218,7 +220,8 @@ class TokenStream {
     int rowsAffected = 0;
     final errors = <MssqlException>[];
 
-    await _buf.beginRead();
+    var rowCount = 0;
+    await _buf.beginRead(buffered: true);
 
     while (true) {
       final tok = await _buf.readUint8();
@@ -237,11 +240,15 @@ class TokenStream {
           columns = await _readColMetadata();
         case tokenRow:
           if (columns == null) throw StateError('ROW token before COLMETADATA');
+          _buf.limits.checkBufferedRows(++rowCount);
+          _buf.reserveBufferedBytes(48 + columns.length * 8);
           rows.add(await _readRow(columns));
         case tokenNbcRow:
           if (columns == null) {
             throw StateError('NBCROW token before COLMETADATA');
           }
+          _buf.limits.checkBufferedRows(++rowCount);
+          _buf.reserveBufferedBytes(48 + columns.length * 8);
           rows.add(await _readNbcRow(columns));
         case tokenOrder:
           await _skipOrder();
@@ -250,11 +257,15 @@ class TokenStream {
         case tokenReturnStatus:
           lastReturnStatus = await _buf.readInt32LE();
         case tokenReturnValue:
+          final start = _buf.bytesConsumed;
           final rv = await _readReturnValue();
+          _outputBytes += _buf.bytesConsumed - start + 48;
+          _buf.limits.checkBufferedBytes(_outputBytes);
           lastReturnValues[rv.$1] = rv.$2;
         case tokenInfo:
           await _skipInfoOrError();
         case tokenError:
+          _buf.limits.checkErrors(errors.length + 1);
           final err = await _readError();
           errors.add(err);
         case tokenDone:
@@ -324,7 +335,7 @@ class TokenStream {
     var resultSetCount = 0;
     final errors = <MssqlException>[];
 
-    await _buf.beginRead();
+    await _buf.beginRead(buffered: false);
 
     while (true) {
       final tok = await _buf.readUint8();
@@ -356,11 +367,15 @@ class TokenStream {
         case tokenReturnStatus:
           lastReturnStatus = await _buf.readInt32LE();
         case tokenReturnValue:
+          final start = _buf.bytesConsumed;
           final rv = await _readReturnValue();
+          _outputBytes += _buf.bytesConsumed - start + 48;
+          _buf.limits.checkBufferedBytes(_outputBytes);
           lastReturnValues[rv.$1] = rv.$2;
         case tokenInfo:
           await _skipInfoOrError();
         case tokenError:
+          _buf.limits.checkErrors(errors.length + 1);
           final err = await _readError();
           errors.add(err);
         case tokenDone:
@@ -421,7 +436,10 @@ class TokenStream {
         case tokenReturnStatus:
           lastReturnStatus = await _buf.readInt32LE();
         case tokenReturnValue:
+          final start = _buf.bytesConsumed;
           final rv = await _readReturnValue();
+          _outputBytes += _buf.bytesConsumed - start + 48;
+          _buf.limits.checkBufferedBytes(_outputBytes);
           lastReturnValues[rv.$1] = rv.$2;
         case tokenInfo:
           await _skipInfoOrError();

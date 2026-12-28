@@ -37,7 +37,16 @@ class MssqlProtocolLimits {
   /// response parsers.
   final int? maximumResultSets;
 
+  /// Cumulative TDS payload plus an allowance for buffered row references.
+  /// Streaming queries keep their per-value limits without a total row budget.
+  final int? maximumBufferedBytes;
+  final int? maximumBufferedRows;
+  final int? maximumErrors;
+
   const MssqlProtocolLimits({
+    this.maximumBufferedBytes = 128 * mebibyte,
+    this.maximumBufferedRows = 1000000,
+    this.maximumErrors = 256,
     this.maximumTokenBytes = defaultMaximumTokenBytes,
     this.maximumValueBytes = defaultMaximumValueBytes,
     this.maximumPlpChunkBytes = defaultMaximumPlpChunkBytes,
@@ -47,6 +56,9 @@ class MssqlProtocolLimits {
         assert(maximumValueBytes == null || maximumValueBytes >= 0),
         assert(maximumPlpChunkBytes == null || maximumPlpChunkBytes >= 0),
         assert(maximumColumns == null || maximumColumns >= 0),
+        assert(maximumBufferedBytes == null || maximumBufferedBytes >= 0),
+        assert(maximumBufferedRows == null || maximumBufferedRows >= 0),
+        assert(maximumErrors == null || maximumErrors >= 0),
         assert(maximumResultSets == null || maximumResultSets >= 0);
 
   const MssqlProtocolLimits._unlimited()
@@ -54,6 +66,9 @@ class MssqlProtocolLimits {
         maximumValueBytes = null,
         maximumPlpChunkBytes = null,
         maximumColumns = null,
+        maximumBufferedBytes = null,
+        maximumBufferedRows = null,
+        maximumErrors = null,
         maximumResultSets = null;
 
   /// Compatibility profile: no configured protocol size limits.
@@ -68,8 +83,20 @@ class MssqlProtocolLimits {
     maximumValueBytes: sqlServerMaximumLongValueBytes,
     maximumPlpChunkBytes: sqlServerMaximumLongValueBytes,
     maximumColumns: sqlServerMaximumSelectColumns,
+    maximumBufferedBytes: null,
+    maximumBufferedRows: null,
+    maximumErrors: null,
     maximumResultSets: null,
   );
+
+  void checkBufferedBytes(int count) =>
+      _checkMaximum(count, maximumBufferedBytes, 'buffered response bytes');
+
+  void checkBufferedRows(int count) =>
+      _checkMaximum(count, maximumBufferedRows, 'buffered rows');
+
+  void checkErrors(int count) =>
+      _checkMaximum(count, maximumErrors, 'server errors');
 
   void checkTokenBytes(int length, String context) {
     _checkNonNegative(length, context);

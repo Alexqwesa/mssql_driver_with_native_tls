@@ -45,6 +45,16 @@ class TdsBuffer {
   int _rpos = 0;
   bool _rFinal = false;
   int _rPacketType = 0;
+  int? _bufferedBytes;
+  int _received = 0;
+  int get bytesConsumed => _received - (_rbuf.length - _rpos);
+
+  void reserveBufferedBytes(int bytes) {
+    final previous = _bufferedBytes;
+    if (previous == null) return;
+    limits.checkBufferedBytes(previous + bytes);
+    _bufferedBytes = previous + bytes;
+  }
 
   /// Current transaction descriptor from server ENVCHANGE type 8.
   int transactionDescriptor = 0;
@@ -228,6 +238,8 @@ class TdsBuffer {
       );
     }
     final bodyLen = size - headerSize;
+    reserveBufferedBytes(bodyLen);
+    _received += bodyLen;
     final newBody = bodyLen > 0
         ? Uint8List.fromList(await _reader.readChunk(bodyLen))
         : Uint8List(0);
@@ -251,7 +263,9 @@ class TdsBuffer {
   }
 
   /// Begin reading a new server message; returns the packet type of the first packet.
-  Future<int> beginRead() async {
+  Future<int> beginRead({bool? buffered}) async {
+    // Continuations (including Attention) retain the current budget.
+    if (buffered != null) _bufferedBytes = buffered ? 0 : null;
     await _readNextPacket();
     return _rPacketType;
   }
@@ -308,6 +322,11 @@ class TdsBuffer {
 
   Future<Uint8List> readBytes(int n) async {
     if (n < 0) throw FormatException('TDS read length is negative: $n');
+    final budget = _bufferedBytes;
+    final additional = n - (_rbuf.length - _rpos);
+    if (budget != null && additional > 0) {
+      limits.checkBufferedBytes(budget + additional);
+    }
     final out = Uint8List(n);
     int written = 0;
     while (written < n) {
@@ -323,28 +342,15 @@ class TdsBuffer {
 
   /// Read all remaining bytes in the current server message (across packets).
   Future<Uint8List> readAll() async {
-    final parts = <Uint8List>[];
+    final bytes = BytesBuilder();
     while (true) {
       final remaining = _rbuf.length - _rpos;
-      if (remaining > 0) parts.add(Uint8List.sublistView(_rbuf, _rpos));
+      limits.checkTokenBytes(bytes.length + remaining, 'TDS message');
+      if (remaining > 0) bytes.add(Uint8List.sublistView(_rbuf, _rpos));
       _rpos = _rbuf.length;
-      if (_rFinal) break;
+      if (_rFinal) return bytes.takeBytes();
       await _readNextPacket();
     }
-    if (parts.isEmpty) return Uint8List(0);
-    if (parts.length == 1) {
-      limits.checkTokenBytes(parts[0].length, 'TDS message');
-      return parts[0];
-    }
-    final total = parts.fold<int>(0, (s, p) => s + p.length);
-    limits.checkTokenBytes(total, 'TDS message');
-    final out = Uint8List(total);
-    int offset = 0;
-    for (final p in parts) {
-      out.setRange(offset, offset + p.length, p);
-      offset += p.length;
-    }
-    return out;
   }
 
   Future<void> _ensureBytes(int n) async {
