@@ -3,12 +3,14 @@ services:
     build: { context: ., dockerfile: docker/live/Dockerfile, args: { MSSQL_IMAGE: mcr.microsoft.com/mssql/server:2017-latest } }
     image: mssql-dart-live:2017
     container_name: mssql-dart-live-2017
+    labels: { org.mssql.dart.disposable: "true" }
     environment: { ACCEPT_EULA: "Y", MSSQL_PID: Developer, MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a disposable test password}" }
     ports: ["127.0.0.1:14170:1433"]
   sqlserver-2017-force-tls:
     build: { context: ., dockerfile: docker/live/Dockerfile, args: { MSSQL_IMAGE: mcr.microsoft.com/mssql/server:2017-latest } }
     image: mssql-dart-live:2017
     container_name: mssql-dart-live-2017-force-tls
+    labels: { org.mssql.dart.disposable: "true" }
     environment: { ACCEPT_EULA: "Y", MSSQL_PID: Developer, MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a disposable test password}" }
     ports: ["127.0.0.1:14171:1433"]
     volumes: ["./docker/live/mssql.forceencryption.conf:/var/opt/mssql/mssql.conf:ro"]
@@ -16,12 +18,14 @@ services:
     build: { context: ., dockerfile: docker/live/Dockerfile, args: { MSSQL_IMAGE: mcr.microsoft.com/mssql/server:2019-latest } }
     image: mssql-dart-live:2019
     container_name: mssql-dart-live-2019
+    labels: { org.mssql.dart.disposable: "true" }
     environment: { ACCEPT_EULA: "Y", MSSQL_PID: Developer, MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a disposable test password}" }
     ports: ["127.0.0.1:14190:1433"]
   sqlserver-2019-force-tls:
     build: { context: ., dockerfile: docker/live/Dockerfile, args: { MSSQL_IMAGE: mcr.microsoft.com/mssql/server:2019-latest } }
     image: mssql-dart-live:2019
     container_name: mssql-dart-live-2019-force-tls
+    labels: { org.mssql.dart.disposable: "true" }
     environment: { ACCEPT_EULA: "Y", MSSQL_PID: Developer, MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a disposable test password}" }
     ports: ["127.0.0.1:14191:1433"]
     volumes: ["./docker/live/mssql.forceencryption.conf:/var/opt/mssql/mssql.conf:ro"]
@@ -29,12 +33,14 @@ services:
     build: { context: ., dockerfile: docker/live/Dockerfile, args: { MSSQL_IMAGE: mcr.microsoft.com/mssql/server:2022-latest } }
     image: mssql-dart-live:2022
     container_name: mssql-dart-live-2022
+    labels: { org.mssql.dart.disposable: "true" }
     environment: { ACCEPT_EULA: "Y", MSSQL_PID: Developer, MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a disposable test password}" }
     ports: ["127.0.0.1:14220:1433"]
   sqlserver-2022-force-tls:
     build: { context: ., dockerfile: docker/live/Dockerfile, args: { MSSQL_IMAGE: mcr.microsoft.com/mssql/server:2022-latest } }
     image: mssql-dart-live:2022
     container_name: mssql-dart-live-2022-force-tls
+    labels: { org.mssql.dart.disposable: "true" }
     environment: { ACCEPT_EULA: "Y", MSSQL_PID: Developer, MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a disposable test password}" }
     ports: ["127.0.0.1:14221:1433"]
     volumes: ["./docker/live/mssql.forceencryption.conf:/var/opt/mssql/mssql.conf:ro"]
@@ -42,12 +48,14 @@ services:
     build: { context: ., dockerfile: docker/live/Dockerfile, args: { MSSQL_IMAGE: mcr.microsoft.com/mssql/server:2025-latest } }
     image: mssql-dart-live:2025
     container_name: mssql-dart-live-2025
+    labels: { org.mssql.dart.disposable: "true" }
     environment: { ACCEPT_EULA: "Y", MSSQL_PID: Developer, MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a disposable test password}" }
     ports: ["127.0.0.1:14250:1433"]
   sqlserver-2025-force-tls:
     build: { context: ., dockerfile: docker/live/Dockerfile, args: { MSSQL_IMAGE: mcr.microsoft.com/mssql/server:2025-latest } }
     image: mssql-dart-live:2025
     container_name: mssql-dart-live-2025-force-tls
+    labels: { org.mssql.dart.disposable: "true" }
     environment: { ACCEPT_EULA: "Y", MSSQL_PID: Developer, MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a disposable test password}" }
     ports: ["127.0.0.1:14251:1433"]
     volumes: ["./docker/live/mssql.forceencryption.conf:/var/opt/mssql/mssql.conf:ro"]

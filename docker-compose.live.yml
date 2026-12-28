@@ -8,6 +8,7 @@ services:
         MSSQL_IMAGE: "${MSSQL_LIVE_IMAGE:-mcr.microsoft.com/mssql/server:2022-latest}"
     image: mssql-dart-live:local
     container_name: mssql-dart-live
+    labels: { org.mssql.dart.disposable: "true" }
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer
@@ -26,6 +27,7 @@ services:
       args:
         MSSQL_IMAGE: "${MSSQL_LIVE_IMAGE:-mcr.microsoft.com/mssql/server:2022-latest}"
     container_name: mssql-dart-live-force-tls
+    labels: { org.mssql.dart.disposable: "true" }
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer

@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import '../../tool/test_sql_target.dart';
+
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
 /// Reads live test settings from the environment. The default Docker
@@ -25,6 +27,7 @@ class LiveTestConfig {
   });
 
   factory LiveTestConfig.fromEnvironment() {
+    verifyLiveTargets();
     final environment = Platform.environment;
     final port = int.tryParse(environment['MSSQL_PORT'] ?? '14334');
     if (port == null || port < 1 || port > 65535) {

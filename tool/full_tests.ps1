@@ -22,7 +22,6 @@ $matrixImages = @(
     @{ Service = 'sqlserver-2025'; Image = 'mssql-dart-live:2025' }
 )
 $matrixImageRevision = '3'
-$rebuiltServices = @()
 
 function Wait-SqlServer([string]$Container) {
     for ($attempt = 1; $attempt -le 90; $attempt++) {
@@ -67,19 +66,6 @@ function Build-MissingMatrixImages {
     Write-Host "Building missing SQL Server matrix images: $($missingServices -join ', ')"
     & docker compose -f $compose build @missingServices
     if ($LASTEXITCODE -ne 0) { throw 'Docker Compose failed to build SQL Server matrix images.' }
-    $script:rebuiltServices = $missingServices
-}
-
-function Remove-StaleMatrixContainers {
-    if ($rebuiltServices.Count -eq 0) { return }
-    $staleServices = @()
-    foreach ($service in $rebuiltServices) {
-        $staleServices += $service, "$service-force-tls"
-    }
-    # Recreate only containers whose image was rebuilt. Healthy containers using
-    # the current image remain running and are reused by later test runs.
-    & docker compose -f $compose rm -sf @staleServices
-    if ($LASTEXITCODE -ne 0) { throw 'Docker Compose failed to remove stale SQL Server containers.' }
 }
 
 try {
@@ -108,8 +94,10 @@ try {
     if ($offlineHasSkippedTests) { throw 'Offline Dart tests unexpectedly skipped.' }
 
     Write-Host 'Preparing SQL Server matrix images...'
+    & dart tool/test_sql_target.dart matrix
+    if ($LASTEXITCODE) { throw 'Unsafe test SQL Server target.' }
     Build-MissingMatrixImages
-    Remove-StaleMatrixContainers
+
     # --no-build reuses the versioned images. Compose also reuses unchanged
     # containers, while recreating a container when its image or config changed.
     Write-Host 'Starting SQL Server matrix containers...'
@@ -125,6 +113,7 @@ try {
     foreach ($edition in $editions) {
         Write-Host "Waiting for $($edition.Name)..."
         Wait-SqlServer $edition.Container
+        Wait-SqlServer "$($edition.Container)-force-tls"
         Write-Host "Running live tests against $($edition.Name)..."
         $env:MSSQL_LIVE_TESTS = '1'
         $env:MSSQL_HOST = '127.0.0.1'

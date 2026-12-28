@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
+import '../../tool/test_sql_target.dart';
 import 'live_test_config.dart';
 
 /// Disposable database and schema for one live test suite.
@@ -10,11 +11,29 @@ class LiveTestDatabase {
 
   const LiveTestDatabase._(this.name);
 
+  Future<MssqlConnection> _admin() async {
+    if (!RegExp(r'^mssql_dart_test_\d+_[a-f0-9]+$').hasMatch(name)) {
+      throw StateError('Unexpected test database name');
+    }
+    verifyLiveTargets();
+    final admin = await liveTestConfig.open();
+    try {
+      final identity = await admin.query('SELECT DB_NAME() AS db');
+      if (identity.single['db'] != 'master') {
+        throw StateError('Expected the test master database');
+      }
+      return admin;
+    } catch (_) {
+      await admin.close();
+      rethrow;
+    }
+  }
+
   static Future<LiveTestDatabase> create() async {
     final suffix =
         '${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 32).toRadixString(16)}';
     final database = LiveTestDatabase._('mssql_dart_test_$suffix');
-    final admin = await liveTestConfig.open();
+    final admin = await database._admin();
     try {
       await admin.execute('CREATE DATABASE ${_quoteIdentifier(database.name)}');
     } finally {
@@ -33,7 +52,7 @@ class LiveTestDatabase {
   Future<MssqlConnection> open() => liveTestConfig.open(database: name);
 
   Future<void> dispose() async {
-    final admin = await liveTestConfig.open();
+    final admin = await _admin();
     try {
       final quoted = _quoteIdentifier(name);
       await admin.execute(
