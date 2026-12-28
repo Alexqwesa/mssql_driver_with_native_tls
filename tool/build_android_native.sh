@@ -9,9 +9,10 @@ if [[ -z "$ndk" || ! -f "$ndk/build/cmake/android.toolchain.cmake" ]]; then
   exit 1
 fi
 
-openssl_version="3.5.7"
-openssl_archive="openssl-${openssl_version}.tar.gz"
-openssl_sha256="a8c0d28a529ca480f9f36cf5792e2cd21984552a3c8e4aa11a24aa31aeac98e8"
+read -r openssl_sha256 openssl_archive < "$root/native/openssl.sha256"
+openssl_archive="${openssl_archive%$'\r'}"
+openssl_version="${openssl_archive#openssl-}"
+openssl_version="${openssl_version%.tar.gz}"
 android_api="${MSSQL_ANDROID_API:-24}"
 downloads="${MSSQL_NATIVE_DOWNLOADS:-$root/build/downloads}"
 work="${MSSQL_NATIVE_BUILD_ROOT:-$root/build/android-native}"

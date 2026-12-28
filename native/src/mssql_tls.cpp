@@ -144,13 +144,17 @@ static mssql_tls_result result(mssql_tls* tls, int ssl_result) {
 }
 
 extern "C" mssql_tls* mssql_tls_create(const mssql_tls_config* config) {
-  if (config == nullptr || config->server_name == nullptr) return nullptr;
+  if (config == nullptr || config->server_name == nullptr ||
+      config->server_name[0] == '\0') return nullptr;
   auto tls = std::make_unique<mssql_tls>();
   tls->maximum_packet = config->maximum_plaintext_packet == 0
       ? 16383 : config->maximum_plaintext_packet;
   if (tls->maximum_packet > 16383) return nullptr;
   tls->context = SSL_CTX_new(TLS_client_method());
-  if (tls->context == nullptr) return nullptr;
+  if (tls->context == nullptr ||
+      SSL_CTX_set_min_proto_version(tls->context, TLS1_2_VERSION) != 1) {
+    return nullptr;
+  }
   if (config->trust_server_certificate) SSL_CTX_set_verify(tls->context, SSL_VERIFY_NONE, nullptr);
   else {
     const bool has_custom_roots = config->ca_file != nullptr || config->ca_path != nullptr;

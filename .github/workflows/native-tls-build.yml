@@ -29,25 +29,13 @@ jobs:
         run: |
           docker build --pull --platform linux/amd64 -f native/linux-x64.Dockerfile \
             --output type=local,dest=build/native native
-      - name: Install Windows OpenSSL (vcpkg)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          # Chocolatey installs OpenSSL in different locations, which can break
-          # FindOpenSSL in current CMake. Use the runner's vcpkg installation.
-          vcpkg install openssl:x64-windows-static-md
-          $prefix = Join-Path $env:VCPKG_INSTALLATION_ROOT 'installed\x64-windows-static-md'
-          if (-not (Test-Path (Join-Path $prefix 'include\openssl\ssl.h'))) {
-            throw "OpenSSL headers missing under $prefix"
-          }
-          # Forward slashes avoid quoting issues when the next step uses bash.
-          $prefixUnix = $prefix -replace '\\', '/'
-          "OPENSSL_ROOT_DIR=$prefixUnix" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "CMAKE_PREFIX_PATH=$prefixUnix" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Host "OPENSSL_ROOT_DIR=$prefixUnix"
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
         with: { arch: x64 }
+      - name: Build pinned Windows OpenSSL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tool/build_openssl_windows.ps1
       - name: Configure and test Windows native helper
         if: runner.os == 'Windows'
         shell: bash

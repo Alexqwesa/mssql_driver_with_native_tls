@@ -140,6 +140,7 @@ int main() {
   // TDS PRELOGIN bridge.
   assert(complete_handshake(client, server));
   assert(SSL_is_init_finished(server));
+  assert(SSL_version(server) >= TLS1_2_VERSION);
 
   size_t certificate_size = 0;
   assert(mssql_tls_peer_certificate_der(client, nullptr, 0, &certificate_size) ==
@@ -169,6 +170,17 @@ int main() {
   assert(plaintext_size == sizeof(response));
   assert(std::memcmp(plaintext, response, sizeof(response)) == 0);
 
+  mssql_tls_destroy(client);
+  SSL_free(server);
+  SSL_CTX_free(server_context);
+
+  // Even an explicitly trusted test server cannot negotiate legacy TLS.
+  server_context = make_server_context();
+  assert(SSL_CTX_set_max_proto_version(server_context, TLS1_1_VERSION) == 1);
+  server = make_server(server_context);
+  client = mssql_tls_create(&config);
+  assert(client != nullptr);
+  assert(!complete_handshake(client, server));
   mssql_tls_destroy(client);
   SSL_free(server);
   SSL_CTX_free(server_context);

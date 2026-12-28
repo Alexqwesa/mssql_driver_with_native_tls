@@ -11,9 +11,10 @@ if [[ "$(uname -s)" != Darwin ]]; then
   exit 1
 fi
 
-openssl_version="3.5.7"
-openssl_archive="openssl-${openssl_version}.tar.gz"
-openssl_sha256="a8c0d28a529ca480f9f36cf5792e2cd21984552a3c8e4aa11a24aa31aeac98e8"
+read -r openssl_sha256 openssl_archive < "$root/native/openssl.sha256"
+openssl_archive="${openssl_archive%$'\r'}"
+openssl_version="${openssl_archive#openssl-}"
+openssl_version="${openssl_version%.tar.gz}"
 macos_min="${MSSQL_MACOS_MIN:-12.0}"
 ios_min="${MSSQL_IOS_MIN:-15.0}"
 downloads="${MSSQL_NATIVE_DOWNLOADS:-$root/build/downloads}"
