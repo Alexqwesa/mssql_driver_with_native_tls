@@ -312,7 +312,10 @@ jobs:
       - run: dart pub get
 
       - name: Dry-run
-        run: dart pub publish --dry-run
+        run: |
+          set -euo pipefail
+          dart pub publish --dry-run | tee "$RUNNER_TEMP/pub-preview"
+          python3 .github/scripts/check_package.py "$RUNNER_TEMP/pub-preview"
 
       - name: Publish
         run: dart pub publish --force

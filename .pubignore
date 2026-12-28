@@ -1,11 +1,37 @@
-# Keep the published archive focused on the driver and its native TLS helper.
-# Test/dev companions stay in git but are not needed on pub.dev.
-
-packages/
-feature_request.md
-.env
+# Pub ignores .gitignore when this file exists.
+.dart_tool/
+.git/
+.github/
 .idea/
 .run/
+.vscode/
+.env*
+*.iml
+*.key
+*.pem
+*.pfx
+*.p12
+*.jks
+*.dll
+*.dylib
+*.so
+*.zip
+pubspec.lock
+pubspec_overrides.yaml
 build/
 coverage/
-*.iml
+packages/
+dist/
+native/
+native-assets/
+release-*/
+docker/
+docker-compose*.yml
+.dockerignore
+tool/
+test/
+dart_test.yaml
+analysis_options.yaml
+feature_request.md
+DEV_README.md
+README_TESTS.md
