@@ -86,6 +86,9 @@ class MssqlConnectionString {
     if (trimmed.isEmpty) {
       throw FormatException('Connection string must not be empty');
     }
+    if (trimmed.contains('\x00')) {
+      throw const FormatException('Invalid connection setting');
+    }
     final lower = trimmed.toLowerCase();
     if (lower.startsWith('sqlserver://') || lower.startsWith('mssql://')) {
       return MssqlConnectionString._fromUrl(trimmed);
@@ -100,9 +103,7 @@ class MssqlConnectionString {
       final canon = _canonicalKey(e.key);
       if (canon == null) continue;
       if (map.containsKey(canon)) {
-        throw FormatException(
-          'Duplicate connection string key "${e.key}" (canonical "$canon")',
-        );
+        throw FormatException('Duplicate connection string option');
       }
       map[canon] = e.value;
     }
@@ -110,7 +111,8 @@ class MssqlConnectionString {
     final server = map['server'];
     if (server == null || server.isEmpty) {
       throw FormatException(
-          'Connection string requires Server (or Data Source)');
+        'Connection string requires Server (or Data Source)',
+      );
     }
 
     var user = map['user'] ?? '';
@@ -125,7 +127,8 @@ class MssqlConnectionString {
       user = user.substring(slash + 1);
     }
 
-    final integrated = _parseBool(map['integratedsecurity']) ||
+    final integrated =
+        _parseBool(map['integratedsecurity']) ||
         _parseBool(map['trustedconnection']);
     if (integrated) {
       if (ntlmDomain == null || user.isEmpty || password.isEmpty) {
@@ -136,35 +139,40 @@ class MssqlConnectionString {
       }
     }
 
-    final portOverride =
-        map['port'] != null ? int.tryParse(map['port']!) : null;
+    final portOverride = map['port'] != null
+        ? int.tryParse(map['port']!)
+        : null;
     if (map['port'] != null &&
         (portOverride == null || portOverride <= 0 || portOverride > 65535)) {
-      throw FormatException('Invalid Port "${map['port']}"');
+      throw FormatException('Invalid Port');
     }
 
     final ep = _parseServer(server, portOverride: portOverride);
     final instance = ep.instanceName ?? map['instancename'];
 
-    final packetSize =
-        map['packetsize'] != null ? int.tryParse(map['packetsize']!) : null;
+    final packetSize = map['packetsize'] != null
+        ? int.tryParse(map['packetsize']!)
+        : null;
     if (map['packetsize'] != null && (packetSize == null || packetSize < 512)) {
-      throw FormatException('Invalid Packet Size "${map['packetsize']}"');
+      throw FormatException('Invalid Packet Size');
     }
 
     final loginSecs = _parseSeconds(
       map['connectiontimeout'] ?? map['logintimeout'],
     );
-    final querySecs =
-        _parseSeconds(map['querytimeout'] ?? map['commandtimeout']);
+    final querySecs = _parseSeconds(
+      map['querytimeout'] ?? map['commandtimeout'],
+    );
 
     // Encrypt: missing → package default true; disable/false → false.
-    final encrypt =
-        map.containsKey('encrypt') ? _parseEncrypt(map['encrypt']!) : true;
+    final encrypt = map.containsKey('encrypt')
+        ? _parseEncrypt(map['encrypt']!)
+        : true;
     final trust = map.containsKey('trustservercertificate')
         ? _parseBool(map['trustservercertificate'])
         : false;
 
+    _checkCertificateOptions(map);
     final readOnly = _parseApplicationIntent(map['applicationintent']);
     final database = map['database'] ?? '';
     if (readOnly && database.isEmpty) {
@@ -173,11 +181,12 @@ class MssqlConnectionString {
       );
     }
 
-    final failoverPort =
-        map['failoverport'] != null ? int.tryParse(map['failoverport']!) : null;
+    final failoverPort = map['failoverport'] != null
+        ? int.tryParse(map['failoverport']!)
+        : null;
     if (map['failoverport'] != null &&
         (failoverPort == null || failoverPort <= 0 || failoverPort > 65535)) {
-      throw FormatException('Invalid Failover Port "${map['failoverport']}"');
+      throw FormatException('Invalid Failover Port');
     }
 
     return MssqlConnectionString(
@@ -214,7 +223,12 @@ class MssqlConnectionString {
     if (s.toLowerCase().startsWith('mssql://')) {
       s = 'sqlserver://${s.substring(8)}';
     }
-    final uri = Uri.parse(s);
+    final Uri uri;
+    try {
+      uri = Uri.parse(s);
+    } on FormatException {
+      throw const FormatException('Invalid SQL Server URL');
+    }
     if (uri.host.isEmpty) {
       throw FormatException('sqlserver URL requires a host');
     }
@@ -248,9 +262,16 @@ class MssqlConnectionString {
     }
 
     final q = <String, String>{};
-    uri.queryParameters.forEach((k, v) {
+    uri.queryParametersAll.forEach((k, values) {
       final canon = _canonicalKey(k);
-      if (canon != null) q[canon] = v;
+      if (canon == null) return;
+      if (values.length != 1 || q.containsKey(canon)) {
+        throw const FormatException('Duplicate SQL Server URL option');
+      }
+      if (values.single.contains('\x00')) {
+        throw const FormatException('Invalid connection setting');
+      }
+      q[canon] = values.single;
     });
 
     // Query can override user/password/database/…
@@ -266,19 +287,22 @@ class MssqlConnectionString {
         ? uri.port
         : (q['port'] != null ? int.tryParse(q['port']!) : null) ?? defaultPort;
 
-    final packetSize =
-        q['packetsize'] != null ? int.tryParse(q['packetsize']!) : null;
+    final packetSize = q['packetsize'] != null
+        ? int.tryParse(q['packetsize']!)
+        : null;
     final loginSecs = _parseSeconds(
       q['connectiontimeout'] ?? q['logintimeout'],
     );
     final querySecs = _parseSeconds(q['querytimeout'] ?? q['commandtimeout']);
 
-    final encrypt =
-        q.containsKey('encrypt') ? _parseEncrypt(q['encrypt']!) : true;
+    final encrypt = q.containsKey('encrypt')
+        ? _parseEncrypt(q['encrypt']!)
+        : true;
     final trust = q.containsKey('trustservercertificate')
         ? _parseBool(q['trustservercertificate'])
         : false;
 
+    _checkCertificateOptions(q);
     final readOnly = _parseApplicationIntent(q['applicationintent']);
     final database = q['database'] ?? '';
     if (readOnly && database.isEmpty) {
@@ -287,8 +311,9 @@ class MssqlConnectionString {
       );
     }
 
-    final failoverPort =
-        q['failoverport'] != null ? int.tryParse(q['failoverport']!) : null;
+    final failoverPort = q['failoverport'] != null
+        ? int.tryParse(q['failoverport']!)
+        : null;
 
     return MssqlConnectionString(
       host: uri.host,
@@ -331,8 +356,7 @@ class MssqlConnectionString {
 
       final eq = input.indexOf('=', i);
       if (eq < 0) {
-        throw FormatException(
-            'Expected key=value near "${input.substring(i)}"');
+        throw const FormatException('Expected a connection option');
       }
       final key = input.substring(i, eq).trim();
       i = eq + 1;
@@ -358,6 +382,9 @@ class MssqlConnectionString {
           value = input.substring(i, semi).trim();
           i = semi + 1;
         }
+      }
+      if (out.containsKey(key)) {
+        throw const FormatException('Duplicate connection string option');
       }
       if (key.isNotEmpty) out[key] = value;
     }
@@ -477,6 +504,18 @@ class MssqlConnectionString {
     return (host: host, port: port, instanceName: instance);
   }
 
+  static void _checkCertificateOptions(Map<String, String> options) {
+    for (final key in const [
+      'hostnameincertificate',
+      'trustedcertificatefile',
+      'trustedcertificatedirectory',
+    ]) {
+      if (options[key]?.trim().isEmpty ?? false) {
+        throw const FormatException('Empty TLS verification option');
+      }
+    }
+  }
+
   static bool _parseBool(String? v) {
     if (v == null) return false;
     switch (v.trim().toLowerCase()) {
@@ -487,12 +526,19 @@ class MssqlConnectionString {
       case 't':
       case 'on':
         return true;
-      default:
+      case 'false':
+      case 'no':
+      case 'n':
+      case '0':
+      case 'f':
+      case 'off':
         return false;
+      default:
+        throw const FormatException('Invalid boolean connection option');
     }
   }
 
-  /// Maps go-mssqldb encrypt values → our bool (strict → true).
+  /// Strict requires TLS before PRELOGIN and cannot be represented by a bool.
   static bool _parseEncrypt(String v) {
     switch (v.trim().toLowerCase()) {
       case 'true':
@@ -501,8 +547,9 @@ class MssqlConnectionString {
       case '1':
       case 't':
       case 'mandatory':
-      case 'strict':
         return true;
+      case 'strict':
+        throw const FormatException('Strict encryption requires TDS 8.0');
       case 'false':
       case 'no':
       case 'n':
@@ -513,7 +560,7 @@ class MssqlConnectionString {
       case 'disabled':
         return false;
       default:
-        throw FormatException('Invalid Encrypt value "$v"');
+        throw FormatException('Invalid Encrypt value');
     }
   }
 
@@ -524,7 +571,7 @@ class MssqlConnectionString {
     if (t == 'readonly') return true;
     if (t == 'readwrite') return false;
     throw FormatException(
-      'Invalid ApplicationIntent "$v" (expected ReadOnly or ReadWrite)',
+      'Invalid ApplicationIntent (expected ReadOnly or ReadWrite)',
     );
   }
 
@@ -533,7 +580,7 @@ class MssqlConnectionString {
     if (v == null || v.isEmpty) return const Duration(seconds: 30);
     final n = int.tryParse(v.trim());
     if (n == null || n < 0) {
-      throw FormatException('Invalid KeepAlive seconds "$v"');
+      throw FormatException('Invalid KeepAlive seconds');
     }
     return Duration(seconds: n);
   }
@@ -542,7 +589,7 @@ class MssqlConnectionString {
     if (v == null || v.isEmpty) return null;
     final n = int.tryParse(v.trim());
     if (n == null || n < 0) {
-      throw FormatException('Invalid timeout seconds "$v"');
+      throw FormatException('Invalid timeout seconds');
     }
     return n;
   }

@@ -81,6 +81,15 @@ final class NativeTlsEngine implements Finalizable, NativeTlsDriver {
     String? trustedCertificateFile,
     String? trustedCertificateDirectory,
   }) : _library = loadMssqlTls() {
+    for (final value in [
+      serverName,
+      trustedCertificateFile,
+      trustedCertificateDirectory,
+    ]) {
+      if (value != null && (value.trim().isEmpty || value.contains('\x00'))) {
+        throw ArgumentError('Invalid TLS verification option');
+      }
+    }
     final create = _library.lookupFunction<
         Pointer<Void> Function(Pointer<_MssqlTlsConfig>),
         Pointer<Void> Function(Pointer<_MssqlTlsConfig>)>('mssql_tls_create');

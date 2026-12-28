@@ -1149,6 +1149,18 @@ class MssqlConnection {
         await _runSessionInitSql();
         return this;
       }
+      if (!_encrypt || _trustServerCertificate) {
+        await _forceClose();
+        throw const MssqlException(
+          'Server routing requires TLS with certificate verification',
+        );
+      }
+      if (routing.server.trim().isEmpty ||
+          routing.server.contains('\x00') ||
+          routing.port < 1 || routing.port > 65535) {
+        await _forceClose();
+        throw const MssqlException('Invalid server routing destination');
+      }
       if (redirected) {
         await _forceClose();
         throw MssqlException(

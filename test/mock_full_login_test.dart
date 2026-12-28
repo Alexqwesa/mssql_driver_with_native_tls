@@ -155,6 +155,49 @@ void main() {
     await serverDone;
   });
 
+  test('an unauthenticated peer cannot redirect a login', () async {
+    final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(listener.close);
+    final serverDone = () async {
+      final server = await listener.first;
+      addTearDown(server.destroy);
+      final reader = ChunkedStreamReader(server);
+      await _readPacket(reader, packPrelogin);
+      await tdsSend(server, tdsPacket(
+        type: packReply,
+        body: _preloginBody({preloginEncryption: [encryptNotSupported]}),
+      ));
+      await _readPacket(reader, packLogin7);
+      final host = InternetAddress.loopbackIPv4.address;
+      final bytes = ucs2(host);
+      final body = BytesBuilder()..addByte(tokenEnvChange);
+      writeUint16LE(body, 10 + bytes.length);
+      body.addByte(envRouting);
+      writeUint16LE(body, 5 + bytes.length);
+      body.addByte(0);
+      writeUint16LE(body, listener.port);
+      writeUint16LE(body, host.length);
+      body.add(bytes);
+      writeUint16LE(body, 0);
+      body.addByte(tokenDone);
+      body.add(Uint8List(12));
+      await tdsSend(server, tdsPacket(type: packReply, body: body.toBytes()));
+    }();
+    await expectLater(
+      MssqlConnection.connect(
+        host: InternetAddress.loopbackIPv4.address,
+        port: listener.port,
+        user: 'test',
+        password: '',
+        encrypt: false,
+      ),
+      throwsA(isA<MssqlException>().having(
+        (e) => e.message, 'reason', contains('routing requires TLS'),
+      )),
+    );
+    await serverDone;
+  });
+
   test('protocol limit violation closes connection', () async {
     final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(listener.close);

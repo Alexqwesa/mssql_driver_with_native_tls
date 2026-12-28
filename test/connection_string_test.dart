@@ -6,6 +6,44 @@ import 'package:test/test.dart';
 /// Keyword aliases / formats: microsoft/go-mssqldb msdsn + ADO.NET docs.
 
 void main() {
+  group('TLS policy', () {
+    for (final option in [
+      'Encrypt=Strict',
+      'Encrypt=Strict;TrustServerCertificate=true',
+      'Encrypt=false;Encrypt=true',
+      'TrustServerCertificate=maybe',
+      'HostNameInCertificate=',
+      'CAFile=one;TrustedCertificateFile=two',
+    ]) {
+      test('rejects ambiguous or unsupported ADO option $option', () {
+        expect(
+          () => MssqlConnectionString.parse('Server=localhost;$option'),
+          throwsFormatException,
+        );
+      });
+    }
+    for (final query in [
+      'encrypt=strict',
+      'encrypt=true&encrypt=false',
+      'TrustServerCertificate=yes&trust_server_certificate=false',
+      'trustServerCertificate=invalid',
+      'hostnameincertificate=%00',
+    ]) {
+      test('rejects ambiguous or unsupported URL option $query', () {
+        expect(
+          () => MssqlConnectionString.parse('sqlserver://localhost?$query'),
+          throwsFormatException,
+        );
+      });
+    }
+    test('mandatory validates server identity by default', () {
+      final config = MssqlConnectionString.parse(
+        'Server=localhost;Encrypt=Mandatory',
+      );
+      expect(config.encrypt, isTrue);
+      expect(config.trustServerCertificate, isFalse);
+    });
+  });
   group('ADO.NET keyword string', () {
     test('basic LAN SQL auth', () {
       final c = MssqlConnectionString.parse(
@@ -160,9 +198,7 @@ void main() {
     });
 
     test('KeepAlive seconds (default 30, 0 disables)', () {
-      final def = MssqlConnectionString.parse(
-        'Server=h;User Id=sa;Password=x',
-      );
+      final def = MssqlConnectionString.parse('Server=h;User Id=sa;Password=x');
       expect(def.keepAlive, const Duration(seconds: 30));
 
       final off = MssqlConnectionString.parse(
