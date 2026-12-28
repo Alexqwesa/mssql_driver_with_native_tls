@@ -5,6 +5,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$localOpenSsl = Join-Path $root 'build\openssl-windows\install'
+if (-not $env:OPENSSL_ROOT_DIR -and (Test-Path -LiteralPath (Join-Path $localOpenSsl 'include\openssl\ssl.h'))) {
+    $env:OPENSSL_ROOT_DIR = $localOpenSsl
+}
 $vsDevCmd = 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat'
 if (-not (Test-Path $vsDevCmd)) {
     throw 'Visual Studio 2022 developer tools were not found.'

@@ -95,6 +95,10 @@ dart tool/test_sql_target.dart "$mode"
 
 echo "Building native TLS library and running C++ tests..."
 bash "$root/tool/build_native.sh"
+export MSSQL_TLS_LIBRARY="$root/native/bin/linux-x64/libmssql_tls.so"
+MSSQL_TLS_LIBRARY_SHA256="$(sha256sum "${MSSQL_NATIVE_BUILD_DIR:-$root/build/native}/libmssql_tls.so" | cut -d' ' -f1)"
+export MSSQL_TLS_LIBRARY_SHA256
+export MSSQL_LIVE_TESTS=0
 
 echo "Running offline Dart tests..."
 mapfile -t offline_tests < <(find "$root/test" -maxdepth 1 -type f -name '*.dart' | sort)

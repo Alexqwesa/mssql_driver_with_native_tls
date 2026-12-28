@@ -4,7 +4,7 @@ $compose = Join-Path $root 'docker-compose.matrix.yml'
 $savedEnvironment = @{}
 foreach ($name in @('MSSQL_SA_PASSWORD','SQLCMDPASSWORD','MSSQL_LIVE_TESTS','MSSQL_HOST',
     'MSSQL_PORT','MSSQL_FORCE_TLS_PORT','MSSQL_ENCRYPT','MSSQL_USER','MSSQL_PASSWORD',
-    'MSSQL_TRUST_SERVER_CERTIFICATE')) {
+    'MSSQL_TRUST_SERVER_CERTIFICATE','MSSQL_TLS_LIBRARY','MSSQL_TLS_LIBRARY_SHA256','OPENSSL_ROOT_DIR')) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $password = $env:MSSQL_SA_PASSWORD
@@ -74,6 +74,9 @@ try {
     $env:SQLCMDPASSWORD = $password
     Write-Host 'Building native TLS library and running C++ tests...'
     & (Join-Path $PSScriptRoot 'build_native.ps1')
+    $env:MSSQL_TLS_LIBRARY = Join-Path $root 'native\bin\windows-x64\mssql_tls.dll'
+    $env:MSSQL_TLS_LIBRARY_SHA256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $root 'build\native\mssql_tls.dll')).Hash
+    $env:MSSQL_LIVE_TESTS = '0'
     # Run test/live once per SQL Server version below. Exclude it here
     # so the offline report doesn't list skipped live tests.
     Write-Host 'Running offline Dart tests...'
