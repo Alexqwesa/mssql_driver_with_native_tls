@@ -3,12 +3,6 @@ import 'live_test_config.dart';
 import 'package:test/test.dart';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
-// Use the live test setup in README_TESTS.md. For the older standalone
-// SQL Edge example below, set MSSQL_PORT to 14330 to match its port mapping.
-//   docker run -d --name dart-mssql --cap-add SYS_PTRACE \
-//     -e ACCEPT_EULA=1 -e MSSQL_SA_PASSWORD \
-//     -p 127.0.0.1:14330:1433 mcr.microsoft.com/azure-sql-edge:latest
-
 late MssqlConnection conn;
 
 void main() {
