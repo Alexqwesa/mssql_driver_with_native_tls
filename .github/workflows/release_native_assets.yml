@@ -15,7 +15,13 @@ concurrency:
   group: release-native-assets-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
+  security:
+    uses: ./.github/workflows/dependency-check.yml
+
   native-build:
     uses: ./.github/workflows/native-tls-build.yml
 
@@ -24,23 +30,23 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       sha: ${{ steps.pins.outputs.sha }}
-    needs: native-build
+    needs: [security, native-build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # Same branch as "Use workflow from" / gh --ref.
           ref: ${{ github.sha }}
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1
         with: { sdk: stable }
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: mssql-tls-*
           path: native-assets
@@ -51,7 +57,7 @@ jobs:
           set -euo pipefail
           echo "Releasing from branch ${GITHUB_REF_NAME} @ $(git rev-parse --short HEAD)"
           VERSION=$(sed -nE 's/^version:[[:space:]]*([^[:space:]]+).*/\1/p' pubspec.yaml | head -1)
-          if [[ -z "$VERSION" || "$VERSION" == *-dev* || "$VERSION" == *+* ]]; then
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Refusing to release version '$VERSION' (need a plain X.Y.Z in pubspec.yaml)"
             exit 1
           fi
@@ -75,6 +81,9 @@ jobs:
 
       - name: Pack release zips and binaries
         run: bash tool/pack_release_native_tls.sh native-assets release-binaries
+
+      - name: Check linked OpenSSL versions and inventory native components
+        run: python3 .github/scripts/native_inventory.py release-binaries
 
       - name: Load the packaged Linux helper on glibc 2.36 before tagging
         run: bash .github/tests/linux_glibc_236.sh release-binaries/mssql-tls-linux-x64.zip
@@ -108,7 +117,7 @@ jobs:
           git push origin "HEAD:${GITHUB_REF_NAME}"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: prepared-native-release
           path: release-binaries/
@@ -128,11 +137,11 @@ jobs:
       SHA: ${{ needs.prepare.outputs.sha }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: prepared-native-release
           path: release-binaries
@@ -141,10 +150,11 @@ jobs:
       - name: Create or verify the release tag
         run: python3 .github/scripts/release_assets.py tag
       - name: Attest release zips and binaries
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: |
             release-binaries/*.zip
+            release-binaries/native.cdx.json
             release-binaries/linux-x64-libmssql_tls.so
             release-binaries/windows-x64-mssql_tls.dll
             release-binaries/android-arm64-v8a-libmssql_tls.so

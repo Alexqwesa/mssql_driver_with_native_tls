@@ -37,7 +37,7 @@ void main() {
       valid.replaceFirst('127.0.0.1', '0.0.0.0'),
       valid.replaceFirst('14334', '1433'),
       valid.replaceFirst('mssql-dart-live', 'other'),
-      '${valid}/var/opt/mssql/data;',
+      '$valid/var/opt/mssql/data;',
     ]) {
       expect(() => checkTestContainer(14334, details), throwsStateError);
     }

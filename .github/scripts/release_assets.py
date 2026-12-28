@@ -43,6 +43,7 @@ def missing_assets(release, expected):
 def upload(tag, directory):
     archives = [directory / f"mssql-tls-{platform}.zip" for platform in
                 ("linux-x64", "windows-x64", "android", "macos", "ios")]
+    archives.append(directory / "native.cdx.json")
     expected = {p.name: "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()
                 for p in archives}
 

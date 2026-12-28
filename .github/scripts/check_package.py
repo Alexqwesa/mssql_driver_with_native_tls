@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 allowed = {
-    "CHANGELOG.md", "LICENSE", "README.md", "THIRD_PARTY_NOTICES.md",
+    "SECURITY.md", "CHANGELOG.md", "LICENSE", "README.md", "THIRD_PARTY_NOTICES.md",
     "pubspec.yaml", "example/example.dart", "hook/build.dart",
 }
 tracked = subprocess.check_output(

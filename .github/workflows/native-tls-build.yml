@@ -4,6 +4,9 @@ name: Native TLS build
 on:
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   native-tls:
     name: Native TLS (${{ matrix.name }})
@@ -21,15 +24,15 @@ jobs:
             artifact: linux-x64
             library: libmssql_tls.so
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1
         with: { sdk: stable }
       - name: Build and test Linux helper on glibc 2.36
         if: runner.os == 'Linux'
         run: |
           docker build --pull --platform linux/amd64 -f native/linux-x64.Dockerfile \
             --output type=local,dest=build/native native
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         if: runner.os == 'Windows'
         with: { arch: x64 }
       - name: Build pinned Windows OpenSSL
@@ -70,7 +73,7 @@ jobs:
           dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart
           bash tool/use_local_native.sh
           dart test test/native_tls_engine_test.dart
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mssql-tls-${{ matrix.artifact }}
           path: dist/${{ matrix.artifact }}/
@@ -80,10 +83,10 @@ jobs:
     name: Native TLS (Android)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # v3 defaults to the removed SDK package `tools` and fails with
       # "Failed to find package 'tools'". v4 installs platform-tools only.
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: platform-tools
       - name: Install Android NDK
@@ -99,7 +102,7 @@ jobs:
           test -f dist/android/arm64-v8a/libmssql_tls.so
           test -f dist/android/armeabi-v7a/libmssql_tls.so
           test -f dist/android/x86_64/libmssql_tls.so
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mssql-tls-android
           path: dist/android/
@@ -110,8 +113,8 @@ jobs:
     needs: native-tls
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
           cache: true
@@ -120,7 +123,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: mssql-tls-*
           path: native-assets
@@ -170,12 +173,12 @@ jobs:
     needs: native-tls
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
           cache: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: mssql-tls-*
           path: native-assets
@@ -235,12 +238,12 @@ jobs:
     needs: [native-tls, android-native-tls]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
           cache: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: mssql-tls-*
           path: native-assets
@@ -282,7 +285,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Run Android Flutter smoke test
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35
           arch: x86_64
@@ -322,8 +325,8 @@ jobs:
             macos_path: dist/macos/x86_64
             ios_paths: dist/ios/iphonesimulator/x86_64
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1
         with: { sdk: stable }
       - name: Build Apple native helpers
         run: bash tool/build_apple_native.sh ${{ matrix.targets }}
@@ -343,7 +346,7 @@ jobs:
           dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart
           bash tool/use_local_native.sh
           dart test test/native_tls_engine_test.dart
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.artifact }}
           path: |
@@ -358,7 +361,7 @@ jobs:
     needs: apple-native-slices
     runs-on: macos-15
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: apple-slices-*
           path: dist
@@ -376,12 +379,12 @@ jobs:
             test -f "$library"
             (cd "$(dirname "$library")" && shasum -a 256 --check SHA256SUMS)
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mssql-tls-macos
           path: dist/macos/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mssql-tls-ios
           path: dist/ios/
@@ -400,12 +403,12 @@ jobs:
           - arch: x64
             os: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
           cache: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: mssql-tls-*
           path: native-assets
@@ -479,12 +482,12 @@ jobs:
     needs: [native-tls, apple-native-tls]
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
           cache: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: mssql-tls-*
           path: native-assets

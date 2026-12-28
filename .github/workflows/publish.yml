@@ -14,6 +14,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   load-release-assets:
     name: Load pinned Release binaries
@@ -22,9 +25,9 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1
         with:
           sdk: stable
 
@@ -76,35 +79,47 @@ jobs:
             --check \
             --require-all
 
+      - name: Require refreshed binaries for the security release
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          bash tool/pack_release_native_tls.sh native-assets release-binaries
+          python3 .github/scripts/native_inventory.py release-binaries
+          gh release download "$NATIVE_RELEASE_TAG" --pattern native.cdx.json --dir release-zips
+          cmp release-binaries/native.cdx.json release-zips/native.cdx.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIVE_RELEASE_TAG: ${{ steps.native-release.outputs.tag }}
+
       - name: Load the pinned Linux release on glibc 2.36 before publishing
         if: startsWith(github.ref, 'refs/tags/')
         run: bash .github/tests/linux_glibc_236.sh release-zips/mssql-tls-linux-x64.zip
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mssql-tls-linux-x64
           path: native-assets/mssql-tls-linux-x64/
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mssql-tls-windows-x64
           path: native-assets/mssql-tls-windows-x64/
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mssql-tls-android
           path: native-assets/mssql-tls-android/
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mssql-tls-macos
           path: native-assets/mssql-tls-macos/
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mssql-tls-ios
           path: native-assets/mssql-tls-ios/
@@ -116,8 +131,8 @@ jobs:
     needs: [load-release-assets]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1
         with: { sdk: stable }
       - uses: ./.github/actions/stage-ci-native-tls
       - run: dart pub get
@@ -130,41 +145,16 @@ jobs:
     needs: [analyze]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1
         with: { sdk: stable }
       - uses: ./.github/actions/stage-ci-native-tls
       - run: dart pub get
+      - name: Check release recovery and inventory validation
+        run: python3 -m unittest discover -s .github/tests
       - name: Run unit tests
         run: |
-          dart test \
-            test/unit_test.dart \
-            test/tds_buffer_test.dart \
-            test/mock_prelogin_test.dart \
-            test/login7_encode_test.dart \
-            test/token_stream_test.dart \
-            test/type_decode_test.dart \
-            test/rpc_encode_test.dart \
-            test/mock_full_login_test.dart \
-            test/fault_injection_test.dart \
-            test/attention_cancel_test.dart \
-            test/native_tls_transport_test.dart \
-            test/ntlm_auth_test.dart \
-            test/azure_ad_auth_test.dart \
-            test/mock_sspi_login_test.dart \
-            test/pool_ntlm_config_test.dart \
-            test/pool_azure_ad_config_test.dart \
-            test/pool_stats_test.dart \
-            test/mock_fedauth_login_test.dart \
-            test/timeout_unit_test.dart \
-            test/named_instance_test.dart \
-            test/connection_string_test.dart \
-            test/bulk_encode_test.dart \
-            test/tvp_encode_test.dart \
-            test/transient_test.dart \
-            test/isolation_test.dart \
-            test/typed_values_test.dart \
-            --timeout=60s
+          dart test test/*_test.dart --timeout=60s
 
   # TLS stress tests use a custom image with forceencryption=1.
   test-tls-force:
@@ -172,8 +162,8 @@ jobs:
     needs: [analyze, unit]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1
         with: { sdk: stable }
       - uses: ./.github/actions/stage-ci-native-tls
       - run: dart pub get
@@ -214,8 +204,8 @@ jobs:
       id-token: write
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1
         with: { sdk: stable }
       - uses: ./.github/actions/stage-ci-native-tls
       - run: dart pub get
@@ -247,7 +237,7 @@ jobs:
       - name: Format Dart coverage
         run: dart run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info --packages=.dart_tool/package_config.json --report-on=lib
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
         with:
           files: coverage/lcov.info
           # Release runs check out tags; associate their coverage with the
@@ -271,8 +261,8 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1
         with: { sdk: stable }
       - run: dart pub get
 
