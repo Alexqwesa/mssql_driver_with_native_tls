@@ -15,61 +15,35 @@ void main() {
       );
     });
 
-    test('uses the Android linker name without desktop fallback paths', () {
-      expect(nativeTlsLibraryName('android'), 'libmssql_tls.so');
+    test('rejects relative, unpinned or incorrectly pinned overrides', () {
+      final temp = Directory.systemTemp.createTempSync('tls_override');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final file = File.fromUri(temp.uri.resolve('helper'))
+        ..writeAsBytesSync([1]);
       expect(
-        nativeTlsLibraryCandidates(
-          operatingSystem: 'android',
-          currentDirectory: '/unused',
-          pathSeparator: '/',
-        ),
-        ['libmssql_tls.so'],
+        () => verifiedNativeTlsOverride('helper', '0' * 64),
+        throwsArgumentError,
+      );
+      expect(
+        () => verifiedNativeTlsOverride(file.path, null),
+        throwsArgumentError,
+      );
+      expect(
+        () => verifiedNativeTlsOverride(file.path, '0' * 64),
+        throwsA(isA<FileSystemException>()),
       );
     });
 
-    test('uses dylibs and architecture-specific macOS fallbacks', () {
-      expect(nativeTlsLibraryName('macos'), 'libmssql_tls.dylib');
-      expect(nativeTlsLibraryName('ios'), 'libmssql_tls.dylib');
+    test('rejects same-length changes to an existing cached library', () {
+      final temp = Directory.systemTemp.createTempSync('tls_copy');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final file = File.fromUri(temp.uri.resolve('helper'))
+        ..writeAsBytesSync([1]);
+      final copy = File(privateNativeTlsCopy(file, root: temp));
+      copy.writeAsBytesSync([2]);
       expect(
-        nativeTlsLibraryCandidates(
-          operatingSystem: 'macos',
-          currentDirectory: '/project',
-          pathSeparator: '/',
-          architecture: 'arm64',
-        ),
-        ['libmssql_tls.dylib', '/project/dist/macos/arm64/libmssql_tls.dylib'],
-      );
-      expect(
-        nativeTlsLibraryCandidates(
-          operatingSystem: 'ios',
-          currentDirectory: '/unused',
-          pathSeparator: '/',
-          architecture: 'arm64',
-        ),
-        ['libmssql_tls.dylib'],
-      );
-    });
-
-    test('puts an explicit override before the Android linker name', () {
-      expect(
-        nativeTlsLibraryCandidates(
-          operatingSystem: 'android',
-          currentDirectory: '/unused',
-          pathSeparator: '/',
-          override: '/data/local/tmp/libmssql_tls.so',
-        ),
-        ['/data/local/tmp/libmssql_tls.so', 'libmssql_tls.so'],
-      );
-    });
-
-    test('keeps the checked-out helper fallback for desktop development', () {
-      expect(
-        nativeTlsLibraryCandidates(
-          operatingSystem: 'linux',
-          currentDirectory: '/project',
-          pathSeparator: '/',
-        ),
-        ['libmssql_tls.so', '/project/native/bin/linux-x64/libmssql_tls.so'],
+        () => privateNativeTlsCopy(file, root: temp),
+        throwsA(isA<FileSystemException>()),
       );
     });
   });

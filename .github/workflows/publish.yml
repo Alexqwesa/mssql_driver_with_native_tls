@@ -70,7 +70,7 @@ jobs:
               -d "native-assets/$name"
           done
 
-          dart run tool/update_native_tls_pins.dart \
+          dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart \
             --from-dir native-assets \
             --tag "$NATIVE_RELEASE_TAG" \
             --check \

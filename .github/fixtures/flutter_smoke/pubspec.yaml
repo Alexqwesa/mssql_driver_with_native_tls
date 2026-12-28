@@ -16,3 +16,9 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
+
+
+hooks:
+  user_defines:
+    mssql_driver_with_native_tls:
+      local_only: true

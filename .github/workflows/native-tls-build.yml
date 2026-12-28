@@ -79,6 +79,8 @@ jobs:
       - name: Run Dart native TLS smoke test
         run: |
           dart pub get
+          dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart
+          bash tool/use_local_native.sh
           dart test test/native_tls_engine_test.dart
       - uses: actions/upload-artifact@v4
         with:
@@ -135,6 +137,10 @@ jobs:
           pattern: mssql-tls-*
           path: native-assets
       - run: bash tool/stage_ci_native_tls.sh native-assets
+      - name: Pin the smoke build in this disposable checkout
+        run: |
+          dart pub get
+          dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart
       - name: Create Linux smoke application
         run: |
           flutter create --empty --no-pub \
@@ -186,6 +192,10 @@ jobs:
           pattern: mssql-tls-*
           path: native-assets
       - run: bash tool/stage_ci_native_tls.sh native-assets
+      - name: Pin the smoke build in this disposable checkout
+        run: |
+          dart pub get
+          dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart
       - name: Create Windows smoke application
         shell: pwsh
         run: |
@@ -247,6 +257,10 @@ jobs:
           pattern: mssql-tls-*
           path: native-assets
       - run: bash tool/stage_ci_native_tls.sh native-assets
+      - name: Pin the smoke build in this disposable checkout
+        run: |
+          dart pub get
+          dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart
       - name: Create Android smoke application
         run: |
           flutter create --empty --no-pub \
@@ -337,7 +351,10 @@ jobs:
           done < <(find dist/macos dist/ios -name libmssql_tls.dylib -type f | sort)
       - run: dart pub get
       - name: Run Dart native TLS smoke test
-        run: dart test test/native_tls_engine_test.dart
+        run: |
+          dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart
+          bash tool/use_local_native.sh
+          dart test test/native_tls_engine_test.dart
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
@@ -405,6 +422,10 @@ jobs:
           pattern: mssql-tls-*
           path: native-assets
       - run: bash tool/stage_ci_native_tls.sh native-assets
+      - name: Pin the smoke build in this disposable checkout
+        run: |
+          dart pub get
+          dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart
       - name: Create smoke application
         run: |
           flutter create --empty --no-pub \
@@ -480,6 +501,10 @@ jobs:
           pattern: mssql-tls-*
           path: native-assets
       - run: bash tool/stage_ci_native_tls.sh native-assets
+      - name: Pin the smoke build in this disposable checkout
+        run: |
+          dart pub get
+          dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart
       - name: Create smoke application
         run: |
           flutter create --empty --no-pub \

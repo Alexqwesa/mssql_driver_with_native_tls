@@ -23,3 +23,9 @@ flutter:
     - assets/server.key
     - assets/hostname.pem
     - assets/hostname.key
+
+
+hooks:
+  user_defines:
+    mssql_driver_with_native_tls:
+      local_only: true

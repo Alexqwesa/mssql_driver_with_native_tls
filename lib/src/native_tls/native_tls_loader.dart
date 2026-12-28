@@ -6,94 +6,91 @@ import 'dart:isolate';
 import 'package:crypto/crypto.dart';
 
 import 'native_tls_asset.dart';
+import 'native_tls_pins.dart';
 
 DynamicLibrary? _loaded;
 
-/// Loads the TLS helper on the first encrypted connection in each isolate.
-///
-/// The loader tries these locations in order.
-///
-/// 1. The absolute path in `MSSQL_TLS_LIBRARY`
-/// 2. The code asset registered by `hook/build.dart` ([nativeTlsAssetId])
-/// 3. The Apple framework beside the application executable
-/// 4. The platform linker name (bundled library, `PATH`, or working directory)
-/// 5. A local desktop build under `native/bin/...` or `dist/macos/...`
-///
-/// On Windows, `dart run` and `dart test` replace the bundled DLL each time.
-/// Windows locks loaded DLLs, so the loader uses [privateNativeTlsCopy] to
-/// let a second command run while the first still uses the helper.
+/// Loads a build-verified code asset or an explicitly pinned absolute path.
 DynamicLibrary loadMssqlTls() => _loaded ??= _loadMssqlTls();
 
 DynamicLibrary _loadMssqlTls() {
-  final platform = Platform.operatingSystem;
-  final name = nativeTlsLibraryName(platform);
   final override = Platform.environment['MSSQL_TLS_LIBRARY'];
   if (override != null && override.isNotEmpty) {
-    return DynamicLibrary.open(override);
+    final path = verifiedNativeTlsOverride(
+      override,
+      Platform.environment['MSSQL_TLS_LIBRARY_SHA256'],
+    );
+    return DynamicLibrary.open(path);
   }
-
-  if (platform == 'windows') {
-    final copy = _privateCopyOfBundledAsset();
-    if (copy != null) return copy;
+  if (Abi.current() == Abi.windowsX64) {
+    final copy = _windowsAsset();
+    if (copy != null) return DynamicLibrary.open(copy);
   }
-
-  Object? codeAssetError;
   try {
-    // Present on Dart 3.13+ stable; analyzer marks it @Since(3.14).
     // ignore: sdk_version_since
     return DynamicLibrary.codeAsset(nativeTlsAssetId);
-  } catch (error) {
-    codeAssetError = error;
-    // Hooks may be unavailable (older tooling) or not yet run.
-  }
-
-  final candidates = [
-    if (platform == 'macos' || platform == 'ios') _appleFrameworkPath(platform),
-    ...nativeTlsLibraryCandidates(
-      operatingSystem: platform,
-      currentDirectory: Directory.current.path,
-      pathSeparator: Platform.pathSeparator,
-      architecture: _currentArchitecture(),
-    ),
-  ];
-  Object? lastError;
-  for (final candidate in candidates) {
-    try {
-      return DynamicLibrary.open(candidate);
-    } catch (error) {
-      lastError = error;
+  } on ArgumentError {
+    // Flutter may embed signed frameworks without a Dart asset mapping.
+    if (Platform.isMacOS || Platform.isIOS) {
+      return DynamicLibrary.open(_appleFrameworkPath(Platform.operatingSystem));
     }
+    if (Platform.isAndroid) return DynamicLibrary.open('libmssql_tls.so');
+    throw UnsupportedError('The native TLS code asset is unavailable.');
   }
-  throw UnsupportedError(
-    'Encrypted SQL Server connections need the native TLS helper ($name); '
-    'cleartext connections (encrypt: false) do not. The package build hook '
-    'downloads it when the program is started or built by the Dart or Flutter '
-    'tool (`dart run`, `dart test`, `dart build`, `flutter run`, '
-    '`flutter build`; not `dart pub get`). Without network access, see '
-    "DEV_README.md, 'Native TLS — local build'. Or set MSSQL_TLS_LIBRARY to "
-    'the library file. Code asset error: $codeAssetError. Fallback error: '
-    '$lastError',
+}
+
+String verifiedNativeTlsOverride(String path, String? digest) {
+  final file = File(path);
+  if (!file.isAbsolute ||
+      digest == null ||
+      !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(digest)) {
+    throw ArgumentError(
+      'An absolute TLS library path and SHA-256 are required.',
+    );
+  }
+  final expected = digest.toLowerCase();
+  if (Platform.isWindows) {
+    return privateNativeTlsCopy(file, expectedDigest: expected);
+  }
+  _checkDigest(file, expected);
+  return file.path;
+}
+
+// Windows locks loaded DLLs. Use a verified copy so Dart can refresh the
+// bundle while a previous process still uses it. Debuggers can outlive the
+// bundle, in which case the build-hook cache holds the same pinned bytes.
+String? _windowsAsset() {
+  final config = Isolate.packageConfigSync;
+  if (config == null || !config.isScheme('file')) return null;
+  final mapping = File.fromUri(config.resolve('native_assets.yaml'));
+  final bundled = mapping.existsSync()
+      ? nativeAssetPathFromMapping(
+          mapping.readAsStringSync(),
+          target: Abi.current().toString(),
+          assetId: nativeTlsAssetId,
+        )
+      : null;
+  final cached = File.fromUri(
+    config.resolve(
+      'hooks_runner/shared/mssql_driver_with_native_tls/build/'
+      'mssql_tls/$nativeTlsPinnedReleaseTag/windows-x64/mssql_tls.dll',
+    ),
+  );
+  final source = bundled != null && File(bundled).existsSync()
+      ? File(bundled)
+      : cached;
+  if (!source.existsSync()) return null;
+  return privateNativeTlsCopy(
+    source,
+    expectedDigest: nativeTlsPinnedSha256['windows/x64']!,
   );
 }
 
-/// Opens a private copy of the DLL bundled by `dart run` or `dart test`.
-/// Returns null for compiled or Flutter apps and on failure so the loader
-/// can try the code asset directly.
-DynamicLibrary? _privateCopyOfBundledAsset() {
-  try {
-    final packageConfig = Isolate.packageConfigSync;
-    if (packageConfig == null || !packageConfig.isScheme('file')) return null;
-    final mapping = File.fromUri(packageConfig.resolve('native_assets.yaml'));
-    if (!mapping.existsSync()) return null;
-    final bundled = nativeAssetPathFromMapping(
-      mapping.readAsStringSync(),
-      target: Abi.current().toString(),
-      assetId: nativeTlsAssetId,
-    );
-    if (bundled == null || !File(bundled).existsSync()) return null;
-    return DynamicLibrary.open(privateNativeTlsCopy(File(bundled)));
-  } catch (_) {
-    return null;
+void _checkDigest(File file, String expected) {
+  if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
+          FileSystemEntityType.file ||
+      sha256.convert(file.readAsBytesSync()).toString() != expected) {
+    throw const FileSystemException('Unexpected native TLS helper checksum');
   }
 }
 
@@ -133,32 +130,42 @@ String? nativeAssetPathFromMapping(
 /// [root] defaults to the user's temporary directory. Processes share copies
 /// with the same hash. A changed helper gets a new directory so a running
 /// process can keep the old DLL open.
-String privateNativeTlsCopy(File source, {Directory? root}) {
+String privateNativeTlsCopy(
+  File source, {
+  Directory? root,
+  String? expectedDigest,
+}) {
   final sep = Platform.pathSeparator;
   final bytes = source.readAsBytesSync();
   final digest = sha256.convert(bytes).toString();
+  if (expectedDigest != null && digest != expectedDigest) {
+    throw const FileSystemException('Unexpected native TLS helper checksum');
+  }
   final dir = Directory(
     '${(root ?? Directory.systemTemp).path}${sep}mssql_driver_with_native_tls$sep$digest',
   );
   final copy = File('${dir.path}$sep${source.uri.pathSegments.last}');
-  if (copy.existsSync() && copy.lengthSync() == bytes.length) return copy.path;
+  if (copy.existsSync()) {
+    _checkDigest(copy, digest);
+    return copy.path;
+  }
 
-  dir.createSync(recursive: true);
-  // Isolates share a pid, so a pid-based filename is not unique. Keep each
-  // writer in its own directory on the same filesystem for an atomic rename.
-  final staging = dir.createTempSync('copy-');
-  final partial = File('${staging.path}${sep}library.partial');
+  // Publish a complete directory. Renaming over a non-empty directory
+  // fails, so readers never race a second writer replacing the DLL.
+  dir.parent.createSync(recursive: true);
+  final staging = dir.parent.createTempSync('copy-');
+  final partial = File('${staging.path}$sep${source.uri.pathSegments.last}');
   try {
     partial.writeAsBytesSync(bytes, flush: true);
     try {
-      partial.renameSync(copy.path);
+      staging.renameSync(dir.path);
     } on FileSystemException {
-      // Another process/isolate published the copy and may have loaded it.
-      if (!copy.existsSync() || copy.lengthSync() != bytes.length) rethrow;
+      if (!copy.existsSync()) rethrow;
     }
   } finally {
-    staging.deleteSync(recursive: true);
+    if (staging.existsSync()) staging.deleteSync(recursive: true);
   }
+  _checkDigest(copy, digest);
   return copy.path;
 }
 
@@ -171,61 +178,4 @@ String _appleFrameworkPath(String platform) {
 
   return '${frameworksDir.path}/Frameworks/'
       'mssql_tls.framework/mssql_tls';
-}
-
-/// Returns the helper filename for a supported native TLS platform.
-String nativeTlsLibraryName(String operatingSystem) =>
-    switch (operatingSystem) {
-      'windows' => 'mssql_tls.dll',
-      'linux' || 'android' => 'libmssql_tls.so',
-      'macos' || 'ios' => 'libmssql_tls.dylib',
-      _ => throw UnsupportedError(
-        'Native SQL Server TLS is not supported on $operatingSystem.',
-      ),
-    };
-
-/// Returns path-based lookup candidates after the code-asset attempt.
-///
-/// Mobile dynamic linkers resolve libraries bundled into the app by name.
-/// Desktop development keeps a checked-out helper as a convenient fallback.
-List<String> nativeTlsLibraryCandidates({
-  required String operatingSystem,
-  required String currentDirectory,
-  required String pathSeparator,
-  String? override,
-  String? architecture,
-}) {
-  final name = nativeTlsLibraryName(operatingSystem);
-  return <String>[
-    if (override != null && override.isNotEmpty) override,
-    name,
-    if (operatingSystem == 'linux' || operatingSystem == 'windows')
-      '$currentDirectory${pathSeparator}native${pathSeparator}bin'
-          '$pathSeparator${operatingSystem == 'windows' ? 'windows-x64' : 'linux-x64'}'
-          '$pathSeparator$name',
-    if (operatingSystem == 'macos' && architecture != null)
-      '$currentDirectory${pathSeparator}dist${pathSeparator}macos'
-          '$pathSeparator${architecture == 'x64' ? 'x86_64' : architecture}'
-          '$pathSeparator$name',
-  ];
-}
-
-String? _currentArchitecture() {
-  final abi = Abi.current();
-  if (abi == Abi.androidArm || abi == Abi.iosArm) return 'arm';
-  if (abi == Abi.androidArm64 ||
-      abi == Abi.iosArm64 ||
-      abi == Abi.linuxArm64 ||
-      abi == Abi.macosArm64 ||
-      abi == Abi.windowsArm64) {
-    return 'arm64';
-  }
-  if (abi == Abi.androidX64 ||
-      abi == Abi.iosX64 ||
-      abi == Abi.linuxX64 ||
-      abi == Abi.macosX64 ||
-      abi == Abi.windowsX64) {
-    return 'x64';
-  }
-  return null;
 }

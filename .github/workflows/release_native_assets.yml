@@ -83,7 +83,7 @@ jobs:
 
       - name: Generate pins from this run's artifacts
         run: |
-          dart run tool/update_native_tls_pins.dart \
+          dart --packages=.dart_tool/package_config.json tool/update_native_tls_pins.dart \
             --from-dir native-assets \
             --require-all \
             --tag "${{ steps.version.outputs.tag }}"

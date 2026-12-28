@@ -124,19 +124,21 @@ Future<File> _resolveLibrary({
       : File.fromUri(
           input.packageRoot.resolve(asset.localPackageRelativePath!),
         );
-  if (!forceDownload && packageLocal != null && await packageLocal.exists()) {
-    output.dependencies.add(packageLocal.uri);
-    // Local development and CI builds can differ from the release binary.
-    // Only downloaded helpers must match the package's release pin.
-    return packageLocal;
-  }
-
   final pinnedSha256 = _requirePin(
     releaseTag: releaseTag,
     operatingSystem: operatingSystem,
     architecture: architecture,
     platformVariant: platformVariant,
   );
+
+  if (localOnly && forceDownload) {
+    throw StateError('local_only conflicts with force_download.');
+  }
+  if (localOnly && packageLocal != null && await packageLocal.exists()) {
+    await _verifyPinnedSha256(packageLocal, pinnedSha256);
+    output.dependencies.add(packageLocal.uri);
+    return packageLocal;
+  }
 
   final targetKey = nativeTlsPinKey(
     operatingSystem: operatingSystem,
@@ -204,7 +206,21 @@ Future<File> _resolveLibrary({
     );
   }
 
-  await cachedLibrary.writeAsBytes(libraryBytes, flush: true);
+  if (sha256.convert(libraryBytes).toString() != pinnedSha256) {
+    throw StateError('Downloaded native TLS helper hash mismatch.');
+  }
+  final staging = await cacheDir.createTemp('download-');
+  try {
+    final file = File.fromUri(staging.uri.resolve(asset.libraryFileName));
+    await file.writeAsBytes(libraryBytes, flush: true);
+    try {
+      await file.rename(cachedLibrary.path);
+    } on FileSystemException {
+      if (!await cachedLibrary.exists()) rethrow;
+    }
+  } finally {
+    await staging.delete(recursive: true);
+  }
   await _verifyPinnedSha256(cachedLibrary, pinnedSha256);
   return cachedLibrary;
 }
