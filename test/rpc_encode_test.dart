@@ -58,6 +58,29 @@ bool _containsUcs2(List<int> haystack, String needle) {
 }
 
 void main() {
+  test('invalid parameter metadata is rejected before writing a batch', () async {
+    final pair = await TdsSocketPair.open();
+    addTearDown(pair.close);
+    final buf = TdsBuffer(pair.client);
+    for (final params in <Map<String, Object?>>[
+      {'': 1}, {'bad name': 2}, {'x' * 128: 3},
+      {'a': const MssqlOutput(null, 'int output')},
+      {'a': const MssqlOutput(null, 'decimal(4,5)')},
+      {'a': const MssqlOutput(null, 'nvarchar(4001)')},
+    ]) {
+      await expectLater(RpcRequest.sendExecuteSql(buf, 'SELECT 1', params),
+          throwsArgumentError);
+      await expectLater(RpcRequest.sendProcedure(buf, 'dbo.proc', params),
+          throwsArgumentError);
+    }
+  });
+
+  test('canonical type overrides and Unicode parameter names', () async {
+    final packet = await _capturePacket(send: (buf) => RpcRequest.sendExecuteSql(
+        buf, 'SELECT @данные', {'данные': const MssqlOutput(null, 'Decimal(10, 2)')}));
+    expect(_containsUcs2(_body(packet), '@данные decimal(10,2) OUTPUT'), isTrue);
+  });
+
   group('RpcRequest.sendBatch', () {
     // ms-tds §2.2.6.2 SQLBatch + §2.2.5.3 ALL_HEADERS
     test('packet type is SQLBatch with ALL_HEADERS + UCS-2 SQL', () async {

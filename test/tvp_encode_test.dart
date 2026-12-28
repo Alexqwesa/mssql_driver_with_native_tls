@@ -48,7 +48,21 @@ void main() {
         typeName: 'dbo.IdList',
         columns: [const BulkColumn('Id', BulkColumnType.bigInt)],
       );
-      expect(t.readonlyDecl, 'dbo.IdList READONLY');
+      expect(t.readonlyDecl, '[dbo].[IdList] READONLY');
+      expect(MssqlTvp.splitTypeName('[my.schema].[Id]]List]'), (
+        'my.schema',
+        'Id]List',
+      ));
+      for (final invalid in [
+        'a.b.c',
+        '.t',
+        'dbo.',
+        '[broken',
+        'a b',
+        'x' * 129,
+      ]) {
+        expect(() => MssqlTvp.splitTypeName(invalid), throwsArgumentError);
+      }
     });
 
     test('infer factory', () {

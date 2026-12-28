@@ -4,6 +4,7 @@ import '../params.dart';
 import '../typed_values.dart';
 import 'buf.dart';
 import 'constants.dart';
+import 'sql_metadata.dart';
 import 'tvp.dart';
 
 /// Sends an RPC request using sp_executesql for parameterised queries.
@@ -38,6 +39,10 @@ class RpcRequest {
     String procedure,
     Map<String, Object?> parameters,
   ) async {
+    if (procedure.isEmpty || procedure.length >= 0xffff || procedure.contains('\x00')) {
+      throw ArgumentError('Invalid RPC procedure name');
+    }
+    _validateParameters(parameters);
     buf.beginPacket(packRPCRequest);
     _writeAllHeaders(buf);
 
@@ -59,6 +64,8 @@ class RpcRequest {
     String sql,
     Map<String, Object?> parameters,
   ) async {
+    _validateParameters(parameters);
+    final paramDecl = _buildParamDecl(parameters);
     buf.beginPacket(packRPCRequest);
 
     // TDS 7.2 and later require ALL_HEADERS (ms-tds §2.2.5.3).
@@ -76,7 +83,6 @@ class RpcRequest {
 
     if (parameters.isNotEmpty) {
       // Parameter 2, @params, declares the parameter types (nvarchar input).
-      final paramDecl = _buildParamDecl(parameters);
       _writeNVarCharParam(buf, '', paramDecl, isOutput: false);
 
       // Remaining parameters
@@ -101,6 +107,17 @@ class RpcRequest {
     buf.writeUint32LE(1); // outstanding requests
   }
 
+  static void _validateParameters(Map<String, Object?> parameters) {
+    for (final entry in parameters.entries) {
+      validateParameterName(entry.key);
+      final value = entry.value;
+      if (value is MssqlOutput && value.sqlType != null) {
+        outputType(value.sqlType!);
+      }
+      if (value is MssqlTvp) parseTableType(value.typeName);
+    }
+  }
+
   static String _buildParamDecl(Map<String, Object?> params) {
     return params.entries.map((e) {
       final out = e.value is MssqlOutput;
@@ -111,12 +128,12 @@ class RpcRequest {
 
   static String _dartTypeToSql(Object? v) {
     if (v is MssqlOutput) {
-      if (v.sqlType != null && v.sqlType!.isNotEmpty) return v.sqlType!;
+      if (v.sqlType != null) return outputType(v.sqlType!);
       if (v.value == null) return 'int';
       return _dartTypeToSql(v.value);
     }
     if (v == null) return 'nvarchar(max)';
-    if (v is MssqlTvp) return v.readonlyDecl;
+    if (v is MssqlTvp) return tableTypeDeclaration(v.typeName);
     if (v is MssqlGuid) return 'uniqueidentifier';
     if (v is MssqlMoney) return 'money';
     if (v is MssqlSmallMoney) return 'smallmoney';
@@ -153,7 +170,7 @@ class RpcRequest {
     if (value is MssqlOutput) {
       isOutput = true;
       actual = value.value;
-      sqlType = value.sqlType;
+      sqlType = value.sqlType == null ? null : outputType(value.sqlType!);
     }
 
     buf.writeByte(isOutput ? _fByRefValue : 0x00);

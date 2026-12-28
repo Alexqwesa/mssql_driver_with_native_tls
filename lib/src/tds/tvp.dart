@@ -1,6 +1,7 @@
 import 'buf.dart';
 import 'bulk.dart';
 import 'constants.dart';
+import 'sql_metadata.dart';
 
 /// Table-valued parameter for RPC / `sp_executesql` (TDS type 0xF3).
 ///
@@ -46,27 +47,11 @@ class MssqlTvp {
     );
   }
 
-  /// Declaration fragment for `@params` (`dbo.IdList READONLY`).
-  String get readonlyDecl {
-    final (schema, name) = splitTypeName(typeName);
-    if (schema.isEmpty) return '$name READONLY';
-    return '$schema.$name READONLY';
-  }
+  /// Quoted declaration for the RPC parameter definition.
+  String get readonlyDecl => tableTypeDeclaration(typeName);
 
-  /// Splits `dbo.MyType` / `[dbo].[MyType]` → `(schema, name)`.
-  static (String schema, String name) splitTypeName(String typeName) {
-    var s = typeName.trim();
-    if (s.isEmpty) {
-      throw ArgumentError('TVP typeName must not be empty');
-    }
-    s = s.replaceAll('[', '').replaceAll(']', '');
-    final dot = s.indexOf('.');
-    if (dot < 0) return ('', s);
-    if (s.indexOf('.', dot + 1) >= 0) {
-      throw ArgumentError('TVP typeName must be schema.name or name: "$typeName"');
-    }
-    return (s.substring(0, dot), s.substring(dot + 1));
-  }
+  static (String schema, String name) splitTypeName(String typeName) =>
+      parseTableType(typeName);
 
   /// Writes TVP_TYPE_INFO body after [typeTvp] byte (name already written by RPC).
   void writeTypeAndValue(TdsBuffer buf) {
