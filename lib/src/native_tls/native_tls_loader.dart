@@ -60,10 +60,12 @@ String verifiedNativeTlsOverride(String path, String? digest) {
 // bundle while a previous process still uses it. Debuggers can outlive the
 // bundle, in which case the build-hook cache holds the same pinned bytes.
 String? _windowsAsset() {
-  final config = Isolate.packageConfigSync;
-  if (config == null || !config.isScheme('file')) return null;
+  final config =
+      Isolate.packageConfigSync ??
+      Directory.current.uri.resolve('.dart_tool/package_config.json');
+  if (!config.isScheme('file')) return null;
   final mapping = File.fromUri(config.resolve('native_assets.yaml'));
-  final bundled = mapping.existsSync()
+  final bundled = Isolate.packageConfigSync != null && mapping.existsSync()
       ? nativeAssetPathFromMapping(
           mapping.readAsStringSync(),
           target: Abi.current().toString(),
