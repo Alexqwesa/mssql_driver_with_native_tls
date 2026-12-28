@@ -1,8 +1,6 @@
-/// SQL Server authentication (username + password in LOGIN7 packet).
+/// SQL Server credentials for the LOGIN7 packet.
 ///
-/// This is the simplest auth mode: credentials are embedded directly in the
-/// LOGIN7 packet with the password bytes obfuscated per ms-tds §2.2.6.3.
-/// The obfuscation is handled by [Login7]; this class is a marker/config holder.
+/// [Login7] obfuscates the password bytes as specified in ms-tds §2.2.6.3.
 class SqlAuth {
   final String username;
   final String password;

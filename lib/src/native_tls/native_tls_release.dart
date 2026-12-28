@@ -1,4 +1,4 @@
-/// Describes which GitHub Release zip / member file to fetch for a target.
+/// The GitHub release archive and library to download for a target.
 final class NativeTlsReleaseAsset {
   /// Release asset basename, e.g. `mssql-tls-linux-x64.zip`.
   final String zipName;

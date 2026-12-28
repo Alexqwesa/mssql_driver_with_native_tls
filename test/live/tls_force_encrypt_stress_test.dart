@@ -9,10 +9,12 @@ import 'package:test/test.dart';
 import 'live_test_config.dart';
 import 'live_test_gate.dart';
 
-/// Long-lived TLS stress against `mssql-dart-live-force-tls` (forceencryption=1).
+/// Stress tests for `mssql-dart-live-force-tls` (forceencryption=1).
 ///
-/// Always uses host port **14335** and `encrypt: true` — no env switch required.
-/// Runs alongside normal live suites in `dart test test/live` (those use 14334).
+/// `dart test test/live` runs these alongside the regular suite on port 14334.
+/// The stress tests use `encrypt: true` on port 14335 by default and also
+/// check that the server rejects cleartext. Override the port with
+/// `MSSQL_FORCE_TLS_PORT`.
 ///
 ///   docker compose --env-file .env -f docker-compose.live.yml up -d --build
 final _host = liveTestConfig.host;

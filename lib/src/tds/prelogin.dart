@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'buf.dart';
 import 'constants.dart';
 
-/// Result of the PRELOGIN exchange — what the server agreed to.
+/// Settings the server accepted during PRELOGIN.
 class PreloginResult {
   final int encryption; // one of the encryptXxx constants
   final bool fedAuthRequired;
@@ -24,10 +24,9 @@ class Prelogin {
 
   /// Sends a PRELOGIN packet.
   ///
-  /// [requestEncrypt]: the encryption byte to advertise.
-  ///   - [encryptOn] (1): request TLS — required for production / Azure SQL.
-  ///   - [encryptNotSupported] (2): client will not use TLS — for local LAN /
-  ///     Docker instances that do not force encryption.
+  /// [requestEncrypt] sets the advertised encryption byte. Use [encryptOn]
+  /// (1) for production or Azure SQL. Reserve [encryptNotSupported] (2) for
+  /// local LAN or Docker instances that allow cleartext connections.
   static Future<void> send(
     TdsBuffer buf, {
     int requestEncrypt = encryptOn,
@@ -41,7 +40,7 @@ class Prelogin {
     final fields = <int, List<int>>{
       preloginVersion: _clientVersion,
       preloginEncryption: [requestEncrypt],
-      // INSTOPT: null-terminated instance name — empty means default instance.
+      // INSTOPT holds a null-terminated name. Empty selects the default instance.
       preloginInstopt: inst,
       // THREADID: client thread/process ID (4 bytes big-endian), zero is fine.
       preloginThreadId: [0x00, 0x00, 0x00, 0x00],

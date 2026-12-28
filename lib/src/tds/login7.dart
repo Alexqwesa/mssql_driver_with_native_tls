@@ -79,11 +79,11 @@ class Login7 {
     off += langBytes.length;
     int dbOff = off;
     off += dbBytes.length;
-    // ClientID: 6 bytes at fixed position (offset 86 in fixed header)
+    // ClientID occupies six bytes in the fixed header.
     int sspiOff = off;
     off += sspiBytes.length;
-    int atchOff = off; // AtchDBFile – empty
-    int chpwOff = off; // ChangePassword – empty
+    int atchOff = off; // Empty AtchDBFile
+    int chpwOff = off; // Empty ChangePassword
     int featOff = hasFeat ? off : 0;
     off += featBytes.length;
 
@@ -91,7 +91,7 @@ class Login7 {
 
     buf.beginPacket(packLogin7);
 
-    // Length (LE uint32) – total packet body length
+    // Total packet body length (LE uint32)
     buf.writeUint32LE(totalLength);
     // TDS version
     buf.writeUint32LE(verTDS74);
@@ -112,14 +112,14 @@ class Login7 {
     int opt2 = cfg.sspi != null ? fIntSecurity : fODBC;
     buf.writeUint8(opt2);
 
-    // TypeFlags — ApplicationIntent=ReadOnly for Always On routing
+    // TypeFlags sets ApplicationIntent=ReadOnly for Always On routing.
     buf.writeUint8(cfg.readOnlyIntent ? fReadOnlyIntent : 0);
 
     // OptionFlags3
     int opt3 = hasFeat ? fExtension : 0;
     buf.writeUint8(opt3);
 
-    // ClientTimeZone (int32 LE) – local UTC offset in minutes
+    // ClientTimeZone stores the local UTC offset in minutes (int32 LE).
     buf.writeInt32LE(0);
     // ClientLCID
     buf.writeUint32LE(0x0409); // en-US
@@ -136,7 +136,7 @@ class Login7 {
     _writeOffLen(buf, langOff, langBytes.length >> 1);
     _writeOffLen(buf, dbOff, dbBytes.length >> 1);
 
-    // ClientID – 6 bytes (MAC address placeholder)
+    // ClientID (6-byte MAC address placeholder)
     buf.writeBytes([0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
 
     // SSPI
@@ -145,7 +145,7 @@ class Login7 {
     _writeOffLen(buf, atchOff, 0);
     // ChangePassword
     _writeOffLen(buf, chpwOff, 0);
-    // SSPILongLength (uint32 – for SSPI > 65535; zero otherwise)
+    // SSPILongLength (uint32) is zero unless SSPI exceeds 65535 bytes.
     buf.writeUint32LE(0);
 
     // Variable data
@@ -163,7 +163,7 @@ class Login7 {
     await buf.finishPacket(packLogin7);
   }
 
-  // ── Helpers ────────────────────────────────────────────────────────────────
+  // Helpers
 
   /// Encode a string as UTF-16LE bytes.
   static Uint8List _ucs2(String s) {

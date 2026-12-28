@@ -1,15 +1,12 @@
 # Development tools
 
-This directory contains developer-only utilities for the `mssql_driver_with_native_tls` driver. These
-programs are not part of the public package API and are not intended to be
-imported by applications.
-
-Run commands from the repository root so package imports and relative paths
-resolve correctly.
+Run these `mssql_driver_with_native_tls` development tools from the repository
+root so package imports and relative paths resolve correctly. They aren't
+part of the public API. Avoid importing them in applications.
 
 ## Native TLS build scripts
 
-Builds the native TLS helper, runs its C++ tests, and installs the library:
+The desktop scripts also run the helper's C++ tests before installing it.
 
 | Script | Output |
 | --- | --- |
@@ -24,8 +21,8 @@ Builds the native TLS helper, runs its C++ tests, and installs the library:
   (`C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat`)
 - CMake ≥ 3.24 on `PATH`
 - Ninja on `PATH`
-- OpenSSL development install (static libs preferred). Typical Chocolatey
-  install: `choco install openssl`. If CMake cannot find it:
+- OpenSSL development libraries, preferably static. You can install them with
+  `choco install openssl`. If CMake can't find OpenSSL, set its location.
 
   ```powershell
   $env:OPENSSL_ROOT_DIR = 'C:\Program Files\OpenSSL-Win64'
@@ -50,24 +47,21 @@ bash tool/build_native.sh
 # optional: bash tool/build_native.sh Debug
 ```
 
-For Android ABIs use `tool/build_android_native.sh` (needs `ANDROID_NDK_HOME`).
-On macOS with Xcode installed, `tool/build_apple_native.sh` builds macOS arm64
-and x64 plus iOS device/simulator slices. Prebuilt helpers for every supported
-platform are produced by the manual native-assets GitHub workflow; see the
-README *Native TLS helper* section.
+For Android, set `ANDROID_NDK_HOME` and run `tool/build_android_native.sh`.
+On macOS with Xcode, `tool/build_apple_native.sh` builds macOS arm64 and x64
+libraries plus iOS device and simulator libraries.
 
-Published consumers normally get those helpers via `hook/build.dart` (download
-from the independently pinned native GitHub Release). Downloads are checked
-against in-repo SHA-256 pins. Release pinning and publish steps are in
-[DEV_README.md](../DEV_README.md).
-
-Local `native/bin/` / `dist/<platform>/` builds are preferred when present,
-which is what these scripts produce for development and CI.
+During development and CI, `hook/build.dart` prefers local builds in
+`native/bin/` or `dist/<platform>/`. Otherwise it downloads the helper from
+the pinned GitHub release and checks its SHA-256 hash against the package
+pins. The manual native-assets workflow builds the precompiled helpers for
+every platform listed under *Native TLS helper* in the README. See
+[DEV_README.md](../DEV_README.md) for pinning and publishing instructions.
 
 ## `full_tests.ps1` / `full_tests.sh`
 
-Builds the native helper, runs offline Dart tests, starts SQL Server containers,
-and runs `test/live`.
+Both scripts build the native helper, run offline Dart tests, start SQL Server
+containers, and run `test/live`.
 
 ```powershell
 .\tool\full_tests.ps1
@@ -83,30 +77,21 @@ configured Docker socket (for example Rancher Desktop) is unavailable.
 
 ## `profile_bench.dart`
 
-`profile_bench.dart` runs a small set of SQL Server round-trip benchmarks and adds `dart:developer` timeline events around each measured operation. It can be run directly for simple timing output or through a Dart profiler for CPU analysis.
+Use `profile_bench.dart` to time SQL Server round trips. It measures how long
+it takes to open and close a connection, run queries with and without RPC
+parameters, decode common SQL Server types, and buffer or stream multiple
+rows. It also measures DML, transaction overhead, and sequential and concurrent
+pool queries.
 
-The benchmark covers:
+Most operations run a few times before timing begins. The tool reports the
+average time in microseconds and the total elapsed time for each operation.
 
-- connection open and close;
-- parameterless queries;
-- parameterized RPC queries;
-- decoding common SQL Server data types;
-- buffered and streamed multi-row results;
-- DML execution;
-- transaction overhead;
-- sequential and concurrent pool queries.
+### Run directly
 
-The tool performs warm-up iterations before measuring most operations. Results are printed as average elapsed microseconds and total elapsed time.
+Use the same Docker container as the live tests. The benchmark connects with
+`encrypt: false`, so run it only against a trusted local development server.
 
-## Prerequisites
-
-- used the same docker container as for live testing.
-
-The benchmark currently connects with `encrypt: false`. Use it only against a trusted local development server unless the tool is updated to enable TLS.
-
-## Run directly
-
-### PowerShell
+#### PowerShell
 
 ```powershell
 $env:MSSQL_HOST = "127.0.0.1"
@@ -119,7 +104,7 @@ dart pub get
 dart run tool/profile_bench.dart
 ```
 
-### Bash
+#### Bash
 
 ```bash
 export MSSQL_HOST=127.0.0.1
@@ -132,7 +117,7 @@ dart pub get
 dart run tool/profile_bench.dart
 ```
 
-Example output:
+A typical timing line includes the iteration count, average, and total.
 
 ```text
 mssql driver profiling benchmark
@@ -142,11 +127,13 @@ host=127.0.0.1:14334  iterations=30  warmup=5
   30 × query SELECT 1: avg 850µs  (25ms total)
 ```
 
-Exact values depend heavily on SQL Server load, network latency, Docker or VM overhead, CPU power management, and whether the process is running in JIT or compiled mode.
+Timings depend on SQL Server load, network latency, Docker or VM overhead,
+CPU power management, and whether you use JIT or a compiled executable.
 
-## Run with the profiler
+### Run with the profiler
 
-The benchmark wraps major sections in timeline events so profiler output can be grouped by driver operation.
+Each measured operation emits a `dart:developer` timeline event so you can
+group CPU time by driver operation.
 
 ```bash
 devtools-profiler run \
@@ -157,7 +144,7 @@ devtools-profiler run \
   -- dart run tool/profile_bench.dart
 ```
 
-PowerShell equivalent:
+In PowerShell, use backticks for line continuation.
 
 ```powershell
 devtools-profiler run `
@@ -168,69 +155,60 @@ devtools-profiler run `
   -- dart run tool/profile_bench.dart
 ```
 
-Useful timeline labels include:
+Look for these labels in the timeline.
 
-- `connect+close`;
-- `query SELECT 1`;
-- `query w/ int param`;
-- `query w/ string param`;
-- `query w/ DateTime param`;
-- `query w/ 5 mixed params`;
-- type-specific decode labels;
-- `query 100 rows buffered`;
-- `queryStream 100 rows`;
-- `execute INSERT`;
-- `transaction callback`;
-- `begin+commit`;
-- `pool sequential`;
-- `pool concurrent`.
+- Connections and simple queries use `connect+close` and `query SELECT 1`.
+- RPC queries use `query w/ int param`, `query w/ string param`,
+  `query w/ DateTime param`, and `query w/ 5 mixed params`.
+- Decode labels identify the SQL type.
+- Compare `query 100 rows buffered` with `queryStream 100 rows`.
+- Writes and transactions use `execute INSERT`, `transaction callback`,
+  and `begin+commit`.
+- Pool queries use `pool sequential` and `pool concurrent`.
 
-## Comparing changes
+### Comparing changes
 
-For useful before-and-after comparisons:
+Keep the Dart SDK, SQL Server version, host, and database the same. Leave the
+server otherwise idle and run each revision several times. Compare medians
+or distributions across runs. If a slowdown repeats, use the profiler to
+investigate.
 
-1. Use the same Dart SDK and SQL Server version.
-2. Run against the same host and database.
-3. Keep the server otherwise idle.
-4. Run each revision several times.
-5. Compare medians or distributions, not one individual run.
-6. Profile only after confirming that the timing regression is repeatable.
-7. Benchmark debug/JIT and compiled executables separately when both deployment modes matter.
-
-To reduce startup and JIT effects for standalone measurements, compile the tool first:
+To reduce startup and JIT effects, compile the tool before measuring.
 
 ```bash
 dart compile exe tool/profile_bench.dart -o build/profile_bench
 ./build/profile_bench
 ```
 
-On Windows:
+On Windows, build and run the executable with PowerShell.
 
 ```powershell
 dart compile exe tool/profile_bench.dart -o build/profile_bench.exe
 .\build\profile_bench.exe
 ```
 
-Do not directly compare `dart run` results with compiled executable results.
+If you deploy both ways, compare `dart run` results separately from compiled
+executable results.
 
-## Benchmark limitations
+### Benchmark limitations
 
-This tool is intended for development profiling, not for publishing general performance claims.
+The small sample sizes suit interactive profiling. They can't support general
+performance claims. Each timing covers the full client/server round trip,
+including network and server work. Both affect concurrent pool queries.
 
-- It measures complete client/server round trips, not only Dart CPU time.
-- The iteration counts are intentionally small for interactive profiling.
-- Temporary tables are created for DML and transaction benchmarks and disappear when the connection closes.
-- The multi-row benchmark reads from `master.dbo.spt_values`, which is available on common SQL Server installations but should not be treated as application data.
-- Pool benchmarks include SQL Server and network concurrency effects.
-- A faster result does not prove protocol correctness; run the unit and live integration tests separately.
+The DML and transaction tests create temporary tables that disappear when
+the connection closes. The multi-row test reads `master.dbo.spt_values`,
+which is common on SQL Server installations. Don't use it as application data.
+
+Run the unit and live integration tests separately to check protocol
+correctness.
 
 ## Adding another tool
 
-Keep tools self-contained and runnable from the repository root. A new tool should:
+Keep each tool self-contained and runnable from the repository root. Document
+its command and required environment variables here. Make it clear whether the
+tool changes data or only reads it.
 
-- read credentials and endpoints from environment variables;
-- avoid hard-coded production hosts or secrets;
-- print its configuration without printing passwords or tokens;
-- close connections and pools in `finally` blocks;
-- clearly distinguish destructive utilities from read-only diagnostics;
-- document its command and required environment variables in this file.
+Read credentials and endpoints from environment variables. Never hardcode
+production hosts or secrets. Print the configuration without passwords or
+tokens, and close connections and pools in `finally` blocks.

@@ -25,11 +25,11 @@ import 'tds/sql_browser.dart';
 import 'tds/transport.dart';
 import 'tds/token_stream.dart';
 
-/// A running Bulk Load operation with explicit cancellation ownership.
+/// A Bulk Load operation you can cancel independently.
 ///
-/// [cancel] is idempotent and completes only after SQL Server's Attention
-/// acknowledgement has been drained, or after the operation finishes first.
-/// When cancellation wins, [result] throws [MssqlOperationCancelledException].
+/// You can call [cancel] more than once. It waits until the driver reads SQL
+/// Server's Attention acknowledgement or the operation finishes on its own.
+/// If cancellation succeeds, [result] throws [MssqlOperationCancelledException].
 final class MssqlBulkOperation {
   /// Rows inserted when the operation completes normally.
   final Future<int> result;
@@ -48,12 +48,12 @@ final class MssqlBulkOperation {
     required this.transferStarted,
     required this._cancel,
   }) {
-    // A caller may use only cancel(). Keep the separately exposed result error
-    // observable to awaiters without reporting it as an unhandled async error.
+    // A caller may await only cancel(). Handle errors here so they still
+    // reach callers awaiting result without becoming unhandled async errors.
     result.ignore();
   }
 
-  /// Requests TDS Attention for this operation and waits until it is drained.
+  /// Requests TDS Attention and waits for the driver to drain the response.
   Future<void> cancel() => _cancellation ??= _cancel();
 }
 
@@ -91,29 +91,29 @@ class MssqlConnection {
   final String? _trustedCertificateDirectory;
   final String? _hostNameInCertificate;
 
-  /// Covers TCP + PRELOGIN + optional TLS + LOGIN7 (+ NTLM) — not TCP alone.
+  /// Login deadline for TCP, PRELOGIN, optional TLS, LOGIN7, and NTLM.
   final Duration _timeout;
 
-  /// Default per-query deadline; null means no timeout. Overridable per call.
+  /// Default query deadline. Override it per call or leave it null for no timeout.
   final Duration? _queryTimeout;
   final MssqlProtocolLimits _protocolLimits;
 
   /// Always On ApplicationIntent=ReadOnly (LOGIN7 `fReadOnlyIntent`).
   final bool _readOnlyIntent;
 
-  /// Database mirroring / partner host for initial-connect failover
-  /// (go-mssqldb `FailoverPartner`). Tried only when primary connect fails.
+  /// Database mirroring partner (go-mssqldb `FailoverPartner`).
+  /// The driver tries it only if the primary connection fails.
   final String? _failoverPartner;
   final int? _failoverPort;
 
-  /// Parallel dial all DNS A/AAAA records (AG multi-subnet listeners).
+  /// Try all DNS A and AAAA addresses in parallel for multi-subnet listeners.
   final bool _multiSubnetFailover;
 
-  /// TCP keepalive interval (go-mssqldb `keepAlive`). [Duration.zero] disables.
+  /// TCP keepalive interval (go-mssqldb `keepAlive`). [Duration.zero] disables it.
   final Duration _keepAlive;
 
-  /// Optional batch run after login and after [resetSession] (go-mssqldb
-  /// `Connector.SessionInitSQL`) — e.g. `SET XACT_ABORT ON; SET LOCK_TIMEOUT 5000`.
+  /// Batch to run after login and [resetSession] (go-mssqldb
+  /// `Connector.SessionInitSQL`), e.g. `SET XACT_ABORT ON; SET LOCK_TIMEOUT 5000`.
   final String? _sessionInitSql;
 
   late TdsBuffer _buf;
@@ -124,7 +124,8 @@ class MssqlConnection {
   _BulkCancellation? _activeBulk;
   String _currentDatabase = '';
 
-  /// Database set at login (ENVCHANGE) — pool reset target when config.db empty.
+  /// Login database from ENVCHANGE. The pool resets to this database
+  /// if the configuration omits one.
   String _initialDatabase = '';
 
   /// Optional handler for TDS INFO tokens (PRINT / low-severity RAISERROR).
@@ -159,59 +160,60 @@ class MssqlConnection {
     this._sessionInitSql,
   });
 
-  // ── Factory constructors ───────────────────────────────────────────────────
+  // Factory constructors
 
-  /// Connects using SQL Server authentication (username + password).
+  /// Connects with a SQL Server username and password.
   ///
-  /// [encrypt] — whether to negotiate TLS (default `true`). Set to `false`
-  /// only for local LAN / Docker instances that don't support TLS.
+  /// TLS is on by default. Set [encrypt] to `false` only for local LAN or
+  /// Docker instances that don't support TLS. Set [trustServerCertificate] to
+  /// `true` to accept an untrusted certificate, such as a self-signed one on
+  /// a local Docker instance. This option has no effect without TLS.
   ///
-  /// [trustServerCertificate] — accept self-signed or untrusted certificates.
-  /// Required for typical local Docker SQL Server. Has no effect when
-  /// [encrypt] is `false`.
-  ///
-  /// [trustedCertificateFile] / [trustedCertificateDirectory] — optional PEM
-  /// trust roots for native OpenSSL certificate validation. Ignored when
+  /// Use [trustedCertificateFile] or [trustedCertificateDirectory] to supply
+  /// PEM trust roots to OpenSSL. The driver ignores these roots when
   /// [trustServerCertificate] is `true`.
   ///
-  /// [hostNameInCertificate] — hostname used for SNI / certificate validation
-  /// (defaults to [host]). Use when dialing an IP or Always On listener while
-  /// the cert CN/SAN is a different DNS name.
+  /// [hostNameInCertificate] defaults to [host] for SNI and certificate
+  /// validation. Override it if you connect by IP address or through an Always
+  /// On listener and the certificate's CN or SAN uses a different DNS name.
   ///
-  /// [timeout] — login deadline for the full handshake (TCP + PRELOGIN +
-  /// optional TLS + LOGIN7), not TCP connect alone.
+  /// [timeout] covers the full login, from TCP through PRELOGIN, optional TLS,
+  /// and LOGIN7. For transient failures (see [MssqlTransient]), [connectRetries]
+  /// sets the number of extra attempts. The default is `0`.
   ///
-  /// [queryTimeout] — default deadline for [query] / [queryMultiple] /
-  /// [execute] / [queryStream] / [bulkInsert]. On expiry the driver sends
-  /// Attention and tries to keep the connection usable. Override per call with
-  /// `timeout:`.
+  /// [queryTimeout] applies to [query], [queryMultiple], [execute],
+  /// [queryStream], and [bulkInsert]. Override it per call with `timeout:`.
+  /// If a SQL batch or RPC times out during transmission, the driver closes the
+  /// connection. After transmission, it sends Attention and waits for SQL Server
+  /// to acknowledge cancellation before reusing the connection.
   ///
-  /// [protocolLimits] — optional caps for server-controlled token and value
-  /// lengths. Defaults to unlimited for compatibility.
+  /// [protocolLimits] caps the sizes of tokens and values reported by the
+  /// server. The default limits are those of [MssqlProtocolLimits].
   ///
-  /// [appName] — reported to SQL Server as the client application name
-  /// (`program_name` in `sys.dm_exec_sessions`).
+  /// SQL Server reports [appName] as `program_name` in `sys.dm_exec_sessions`.
   ///
-  /// Named instances: pass `host: r'HOST\INSTANCE'` (or [instanceName]) and
-  /// the driver queries SQL Browser (UDP 1434) unless [port] / `host,port` is
-  /// explicit. PRELOGIN INSTOPT always carries the instance name when set.
+  /// For a named instance, pass `host: r'HOST\INSTANCE'` or [instanceName].
+  /// The driver asks SQL Browser on UDP port 1434 for the port unless you supply
+  /// [port] or use `host,port`. PRELOGIN INSTOPT carries the instance name
+  /// even when you specify a port.
   ///
-  /// [connectRetries] — extra attempts after a transient connect/login failure
-  /// (see [MssqlTransient]). Default `0` (single attempt).
+  /// For Always On and database mirroring, you can use these options.
   ///
-  /// Always On / HA:
-  /// - [readOnlyIntent] — `ApplicationIntent=ReadOnly` (LOGIN7 TypeFlags);
-  ///   [database] is required. Server may ENVCHANGE-route to a secondary.
-  /// - [failoverPartner] / [failoverPort] — tried only if primary connect fails
-  ///   (database mirroring partner / go-mssqldb `FailoverPartner`).
-  /// - [multiSubnetFailover] — parallel-dial all DNS A/AAAA records (AG
-  ///   multi-subnet listeners).
+  /// - [readOnlyIntent] sets `ApplicationIntent=ReadOnly` in LOGIN7 TypeFlags.
+  ///   Supply [database] so the server can route the connection to a secondary
+  ///   through ENVCHANGE.
+  /// - [failoverPartner] and [failoverPort] identify the mirroring partner
+  ///   (go-mssqldb `FailoverPartner`). The driver tries it only if the primary
+  ///   connection fails.
+  /// - [multiSubnetFailover] tries all DNS A and AAAA addresses for a
+  ///   multi-subnet listener in parallel.
   ///
-  /// [keepAlive] — TCP keepalive interval (go-mssqldb default 30s). Pass
-  /// [Duration.zero] to disable. Helps LAN firewalls that drop idle sockets.
+  /// [keepAlive] defaults to 30 seconds, as in go-mssqldb. TCP keepalive can
+  /// help with LAN firewalls that drop idle sockets. Use [Duration.zero] to
+  /// disable it.
   ///
-  /// [sessionInitSql] — batch executed after login and after [resetSession]
-  /// (go-mssqldb `SessionInitSQL`), e.g. `SET XACT_ABORT ON;`.
+  /// [sessionInitSql] runs after login and after [resetSession] (go-mssqldb
+  /// `SessionInitSQL`). For example, use `SET XACT_ABORT ON;`.
   static Future<MssqlConnection> connect({
     required String host,
     int port = defaultPort,
@@ -405,9 +407,9 @@ class MssqlConnection {
 
   /// Connects using Windows NTLM (SSPI) authentication.
   ///
-  /// Sends LOGIN7 with a Type 1 negotiate blob, then completes the handshake
-  /// when the server returns [tokenSSPI] (Type 2) by sending Type 3 as
-  /// [packSSPIMessage]. Useful for domain-joined LAN SQL Servers.
+  /// For domain-joined SQL Servers, the driver sends a Type 1 negotiate
+  /// message in LOGIN7. It answers the server's [tokenSSPI] challenge (Type 2)
+  /// with a Type 3 [packSSPIMessage] to complete the handshake.
   static Future<MssqlConnection> connectNtlm({
     required String host,
     int port = defaultPort,
@@ -476,11 +478,11 @@ class MssqlConnection {
     );
   }
 
-  // ── Public query API ───────────────────────────────────────────────────────
+  // Public query API
 
   /// Executes [sql] with optional named [parameters] and returns all rows.
   ///
-  /// Use `@paramName` placeholders:
+  /// Use `@paramName` placeholders for named parameters.
   /// ```dart
   /// await conn.query('SELECT * FROM users WHERE id = @id', {'id': 42});
   /// ```
@@ -541,18 +543,16 @@ class MssqlConnection {
     }
   }
 
-  /// Streams rows one at a time without buffering the full result set.
+  /// Streams the first result set one row at a time as data arrives.
   ///
-  /// Rows are yielded as they arrive from the network. Useful for large result
-  /// sets. Only the first result set is streamed; extras are drained silently.
+  /// The driver drains and discards any additional result sets. To stop early
+  /// and keep the connection open, call [cancel] from another async context.
+  /// Breaking out of `await for` without cancelling leaves unread tokens, so
+  /// the driver closes the connection.
   ///
-  /// To stop early and keep the connection open, call [cancel] from another
-  /// async context (sends TDS Attention). Breaking out of the `await for`
-  /// without cancel closes the connection to avoid protocol desync.
-  ///
-  /// When [timeout] (or the connection [queryTimeout]) elapses, the stream
-  /// ends with a timeout error even if it already emitted rows. The connection
-  /// can be reused after the server acknowledges Attention.
+  /// If [timeout] or the default [queryTimeout] expires, the stream reports a
+  /// timeout even if it has already emitted rows. You can reuse the connection
+  /// after the server acknowledges Attention.
   ///
   /// ```dart
   /// await for (final row in conn.queryStream('SELECT * FROM bigTable')) {
@@ -609,9 +609,8 @@ class MssqlConnection {
       if (attentionWrite != null) await attentionWrite;
       ackDeadline?.cancel();
       if (!streamCompleted && _connected) {
-        // Caller broke out early — TDS buffer has unread tokens.
-        // Kill the connection to prevent protocol desync and pool poisoning.
-        // Prefer [cancel] instead of breaking when reuse is required.
+        // The caller stopped reading without cancelling. Unread tokens would
+        // corrupt the next response if this connection returned to the pool.
         abortStream();
       }
       _finishRequest();
@@ -629,19 +628,19 @@ class MssqlConnection {
     return result.rowsAffected;
   }
 
-  /// High-performance multi-row insert via TDS Bulk Load BCP.
+  /// Inserts [rows] using TDS Bulk Load (BCP) and returns the number inserted.
   ///
-  /// Sends `INSERT BULK` then a [packBulkLoadBCP] stream (COLMETADATA + ROW +
-  /// DONE) — same path as go-mssqldb `CopyIn` / `Bulk`. Column SQL types are
-  /// inferred from the first non-null value in each column (`int`→bigint,
-  /// `String`→nvarchar(4000), `bool`→bit, `double`→float, `DateTime`→datetime2).
+  /// The driver bracket-quotes [table] and [columns]. A table name can include
+  /// a schema, such as `dbo.MyTable`. Empty [rows] returns 0 without a request.
   ///
-  /// [table] may be `dbo.MyTable`. [table] and [columns] are bracket-quoted.
-  /// Returns rows inserted. Empty [rows] is a no-op (returns 0).
+  /// The first non-null value in each column determines its SQL type. The
+  /// driver maps `int` to bigint, `String` to nvarchar(4000), `bool` to bit,
+  /// `double` to float, and `DateTime` to datetime2. If a [BulkColumn] omits
+  /// `nullable`, the driver queries the destination metadata. Set it for every
+  /// entry in [columnTypes] to skip that query.
   ///
-  /// Destination nullability is read automatically for [BulkColumn] entries
-  /// whose `nullable` value is omitted. Specify it for every entry in
-  /// [columnTypes] to avoid the metadata query.
+  /// As in go-mssqldb `CopyIn` / `Bulk`, the driver sends `INSERT BULK` followed
+  /// by a [packBulkLoadBCP] stream of COLMETADATA, ROW, and DONE tokens.
   ///
   /// ```dart
   /// await conn.bulkInsert(
@@ -670,10 +669,10 @@ class MssqlConnection {
 
   /// Starts a cancellable Bulk Load operation.
   ///
-  /// Cancellation is observed between complete TDS packets. The current packet
-  /// may finish, then an urgent Attention packet is sent and no later BCP packet
-  /// is emitted. [MssqlBulkOperation.cancel] completes after the server response
-  /// is drained, so the connection can be reused immediately afterward.
+  /// The driver checks for cancellation between TDS packets. It finishes the
+  /// current packet, sends Attention, and stops sending BCP data. Once
+  /// [MssqlBulkOperation.cancel] drains the server response, you can reuse
+  /// the connection.
   MssqlBulkOperation startBulkInsert(
     String table,
     List<String> columns,
@@ -842,7 +841,7 @@ class MssqlConnection {
     await cancellation.done.future;
   }
 
-  /// Invokes a stored procedure via TDS RPC (not `EXEC` batch).
+  /// Invokes a stored procedure directly over TDS RPC without an `EXEC` batch.
   ///
   /// Mark OUTPUT / INPUT-OUTPUT parameters with [MssqlOutput]. The response
   /// includes [MssqlProcedureResult.returnStatus] (`RETURN` integer) and
@@ -882,15 +881,16 @@ class MssqlConnection {
     }
   }
 
-  /// Cancels the operation currently in progress by sending TDS Attention.
+  /// Requests cancellation of the current operation. Does nothing when idle.
   ///
-  /// No-op when the connection is idle. The in-flight [query] / [queryMultiple]
-  /// / [queryStream] should finish after the server's Attention acknowledgement.
-  /// Cancelling while a SQL batch or RPC is being written closes the connection
-  /// and the operation throws [MssqlOperationCancelledException].
-  /// For Bulk Load, prefer the operation-specific handle returned by
-  /// [startBulkInsert]; this method delegates to that handle and waits until the
-  /// connection is reusable. An unacknowledged Attention closes the connection.
+  /// During a SQL batch or RPC write, cancellation closes the connection and
+  /// the operation throws [MssqlOperationCancelledException]. After the write,
+  /// the driver sends TDS Attention. The active [query], [queryMultiple], or
+  /// [queryStream] should finish when SQL Server acknowledges it. If the
+  /// acknowledgement never arrives, the driver closes the connection.
+  ///
+  /// For Bulk Load, prefer the handle returned by [startBulkInsert]. This
+  /// method delegates to that handle and waits until the connection is reusable.
   Future<void> cancel() async {
     _assertOpen();
     if (!_busy) return;
@@ -968,25 +968,25 @@ class MssqlConnection {
 
   /// Marks the next Batch/RPC packet with TDS [statusResetConn] (0x08).
   ///
-  /// The server clears session state (temp tables, `SET` options, context,
-  /// database → login default) before running that request — same as
-  /// go-mssqldb `ResetSession`. Prefer [resetSession] when the wipe must
-  /// happen immediately (e.g. pool release).
+  /// Before running that request, SQL Server clears temporary tables, `SET`
+  /// options, and session context, then restores the login database. This
+  /// matches go-mssqldb `ResetSession`. Use [resetSession] to reset immediately,
+  /// for example when returning a connection to the pool.
   void requestSessionReset() {
     _assertOpen();
     _buf.resetConnectionPending = true;
   }
 
-  /// Resets session state via TDS RESETCONNECTION, then a cheap `SELECT 1`.
+  /// Resets the session with TDS RESETCONNECTION and `SELECT 1`.
   ///
-  /// Clears temp tables and most session settings; restores the login
-  /// database (ENVCHANGE). Returns `false` and closes on failure. Used by
-  /// [MssqlPool] when [MssqlPoolConfig.resetOnRelease] is enabled.
+  /// SQL Server clears temporary tables and most session settings and restores
+  /// the login database (ENVCHANGE). The driver restores the isolation level
+  /// in the same round trip because RESETCONNECTION leaves it unchanged.
   ///
-  /// SQL Server leaves the transaction isolation level untouched across
-  /// RESETCONNECTION, so it is restored explicitly in the same round trip.
-  /// [MssqlPoolConfig.sessionInitSql] runs afterwards and can select a
-  /// different level for the pool.
+  /// [MssqlPool] calls this method when [MssqlPoolConfig.resetOnRelease] is
+  /// enabled. [MssqlPoolConfig.sessionInitSql] runs afterward and can select
+  /// a different isolation level. A failed reset closes the connection and
+  /// returns `false`.
   Future<bool> resetSession() async {
     if (!_connected) return false;
     if (_busy) {
@@ -1015,7 +1015,7 @@ class MssqlConnection {
     }
   }
 
-  /// Runs a cheap `SELECT 1` to verify the session is still alive.
+  /// Runs `SELECT 1` to check whether the session is still alive.
   ///
   /// Returns `false` and closes the connection on failure. Used by
   /// [MssqlPool] when [MssqlPoolConfig.validateOnAcquire] is enabled.
@@ -1023,7 +1023,7 @@ class MssqlConnection {
     Duration timeout = const Duration(seconds: 3),
   }) async {
     if (!_connected) return false;
-    if (_busy) return true; // in use — assume still valid
+    if (_busy) return true; // Assume a busy connection is still valid.
     try {
       final r = await query('SELECT 1 AS ok', const {}, timeout);
       return !r.isEmpty && r[0]['ok'] == 1;
@@ -1045,7 +1045,7 @@ class MssqlConnection {
     } catch (_) {}
   }
 
-  // ── Transaction helpers ────────────────────────────────────────────────────
+  // Transaction helpers
 
   /// Begins a transaction.
   ///
@@ -1066,7 +1066,7 @@ class MssqlConnection {
   /// Creates a SQL Server savepoint (`SAVE TRANSACTION [name]`).
   ///
   /// [name] must be a simple identifier (`^[A-Za-z_][A-Za-z0-9_]*$`, ≤32 chars).
-  /// Roll back to it with [rollbackTo] — the outer transaction stays open.
+  /// [rollbackTo] undoes changes since this savepoint and keeps the transaction open.
   Future<void> savepoint(String name) async {
     assertSavepointName(name);
     await execute('SAVE TRANSACTION [$name]');
@@ -1074,14 +1074,14 @@ class MssqlConnection {
 
   /// Rolls back to a [savepoint] (`ROLLBACK TRANSACTION [name]`).
   ///
-  /// Does not end the outer transaction — call [commitTransaction] or
+  /// The outer transaction stays open. Call [commitTransaction] or
   /// [rollbackTransaction] when finished.
   Future<void> rollbackTo(String name) async {
     assertSavepointName(name);
     await execute('ROLLBACK TRANSACTION [$name]');
   }
 
-  /// Runs [fn] inside a transaction; commits on success, rolls back on error.
+  /// Runs [fn] in a transaction that commits on success and rolls back on error.
   ///
   /// Optional [isolation] is applied before `BEGIN TRANSACTION`.
   Future<T> transaction<T>(
@@ -1101,7 +1101,7 @@ class MssqlConnection {
     }
   }
 
-  // ── Internal ───────────────────────────────────────────────────────────────
+  // Internal methods
 
   Future<MssqlConnection> _open() async {
     try {
@@ -1264,7 +1264,8 @@ class MssqlConnection {
     return loginResult;
   }
 
-  /// TCP dial — optionally races all DNS addresses ([multiSubnetFailover]).
+  /// Opens a TCP connection. With [multiSubnetFailover], the driver tries
+  /// all DNS addresses in parallel.
   Future<Socket> _dialTcp(Object host, int port) async {
     if (!_multiSubnetFailover || host is InternetAddress) {
       final sock = await Socket.connect(host, port, timeout: _timeout);
@@ -1358,8 +1359,8 @@ class MssqlConnection {
 
   /// Performs the TDS-wrapped TLS handshake (ms-tds §2.1.1 PRELOGIN encryption).
   ///
-  /// TLS handshake records are carried in PRELOGIN packets; afterwards the
-  /// native transport owns the encrypted TCP byte stream.
+  /// PRELOGIN packets carry the handshake records. The native transport then
+  /// takes over the encrypted TCP stream.
   Future<void> _upgradeTls() async {
     final rawSocket = _socket;
     final nativeTransport = await NativeTlsBridge.upgrade(
@@ -1389,9 +1390,8 @@ class MssqlConnection {
         : _host;
 
     final ntlm = _ntlmAuth;
-    // Negotiate TDS packets that fit in one native TLS plaintext fragment.
-    // This is sent in LOGIN7, so SQL Server agrees to the larger size rather
-    // than the client changing its packet boundary after login.
+    // Negotiate the larger packet size in LOGIN7 so both peers agree on
+    // boundaries and each TDS packet fits in one TLS plaintext fragment.
     final loginPacketSize =
         _encrypt || _azureAdAuth != null ? 16383 : _packetSize;
     if (ntlm != null) {

@@ -3,9 +3,9 @@ import 'live_test_gate.dart';
 import 'package:test/test.dart';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
-// Tests for TLS connection path and additional SQL types not covered elsewhere.
-// Covers: encrypt=true + trustServerCertificate, transaction helpers, money,
-// smallmoney, smalldatetime, uniqueidentifier, time, datetimeoffset types.
+// Checks TLS with encrypt=true and trustServerCertificate, transaction
+// helpers, and the money, smallmoney, smalldatetime, uniqueidentifier,
+// time, and datetimeoffset types.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;
@@ -25,7 +25,7 @@ Future<MssqlConnection> openConn({bool encrypt = false}) =>
 
 void main() {
   if (!beginLiveSuite()) return;
-  // ── TLS connection ─────────────────────────────────────────────────────────
+  // TLS connection
 
   group('TLS connection', () {
     test('connects with encrypt=true and trustServerCertificate', () async {
@@ -50,7 +50,7 @@ void main() {
     });
   });
 
-  // ── Transaction helpers ────────────────────────────────────────────────────
+  // Transaction helpers
 
   group('connection transactions', () {
     late MssqlConnection conn;
@@ -97,7 +97,7 @@ void main() {
     });
   });
 
-  // ── Pool transaction ───────────────────────────────────────────────────────
+  // Pool transaction
 
   group('pool transaction', () {
     late MssqlPool pool;
@@ -140,7 +140,7 @@ void main() {
     });
   });
 
-  // ── Money types ───────────────────────────────────────────────────────────
+  // Money types
 
   group('money types', () {
     late MssqlConnection conn;
@@ -174,7 +174,7 @@ void main() {
     });
   });
 
-  // ── SmallDateTime type ────────────────────────────────────────────────────
+  // SmallDateTime type
 
   group('smalldatetime type', () {
     late MssqlConnection conn;
@@ -198,7 +198,7 @@ void main() {
     });
   });
 
-  // ── UniqueIdentifier (GUID) ───────────────────────────────────────────────
+  // UniqueIdentifier (GUID)
 
   group('uniqueidentifier type', () {
     late MssqlConnection conn;
@@ -229,7 +229,7 @@ void main() {
     });
   });
 
-  // ── Time type ─────────────────────────────────────────────────────────────
+  // Time type
 
   group('time type', () {
     late MssqlConnection conn;
@@ -258,7 +258,7 @@ void main() {
     });
   });
 
-  // ── DateTimeOffset type ───────────────────────────────────────────────────
+  // DateTimeOffset type
 
   group('datetimeoffset type', () {
     late MssqlConnection conn;
@@ -294,7 +294,7 @@ void main() {
     });
   });
 
-  // ── CHAR / BINARY fixed-width short types ─────────────────────────────────
+  // CHAR / BINARY fixed-width short types
 
   group('fixed-width short types', () {
     late MssqlConnection conn;

@@ -17,7 +17,7 @@ class BulkColumn {
   final String name;
   final BulkColumnType type;
 
-  /// Maximum UTF-16 code units for nvarchar (1–4000).
+  /// Maximum length of an nvarchar value in UTF-16 code units (1 to 4000).
   final int nVarCharLength;
 
   /// Whether the destination column accepts nulls.
@@ -67,7 +67,7 @@ class BulkColumn {
   }
 }
 
-/// TDS bulk copy (BCP) — `INSERT BULK` + [packBulkLoadBCP] stream.
+/// TDS bulk copy (BCP) sends `INSERT BULK` followed by a [packBulkLoadBCP] stream.
 ///
 /// Protocol: go-mssqldb `bulkcopy.go` / ms-tds Bulk Load BCP (§2.2.6.1.1).
 class BulkLoad {
@@ -129,7 +129,8 @@ class BulkLoad {
       }
       _writeRow(buf, columns, row);
     }
-    // DONE final (go-mssqldb Bulk.Done) — rowcount 0; server returns real count.
+    // Send a final DONE with count 0 (go-mssqldb Bulk.Done).
+    // The server returns the actual row count.
     buf.writeByte(tokenDone);
     buf.writeUint16LE(doneFlagFinal);
     buf.writeUint16LE(0); // curCmd

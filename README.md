@@ -5,43 +5,35 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Coverage](https://codecov.io/gh/Alexqwesa/mssql-dart/branch/mssql_driver_with_native_tls/graph/badge.svg)](https://codecov.io/gh/Alexqwesa/mssql-dart/tree/mssql_driver_with_native_tls)
 
-A Dart-first driver for Microsoft SQL Server, built on the TDS 7.4 wire
-protocol. SQL Server protocol handling, authentication, queries, pooling,
-transactions, type encoding/decoding, Bulk Load, and related functionality are
-implemented in Dart. Native code is used only for the TLS transport.
+This driver implements TDS 7.4 for Microsoft SQL Server in Dart, including
+authentication, queries, pooling, transactions, SQL type conversions, and
+Bulk Load. Only TLS uses native code.
 
-The native OpenSSL helper is currently required for TLS on Windows, Linux,
-Android, macOS, and iOS. This is the compatibility trade-off for reliable
-encrypted multi-packet requests, Bulk Load, and Attention cancellation on a
-standard Dart SDK.
-Unencrypted connections continue to use only Dart and TCP.
+On Windows, Linux, Android, macOS, and iOS, the OpenSSL helper lets a standard
+Dart SDK send encrypted requests across multiple packets, run Bulk Load, and
+cancel requests with TDS Attention.
 
 ```
 dart pub add mssql_driver_with_native_tls
 ```
 
-Cleartext (`encrypt: false`) needs nothing else. For TLS (`encrypt: true`),
-`hook/build.dart` automatically downloads the prebuilt OpenSSL helper from the
-native GitHub Release pinned by this package. The native Release tag may be
-older than the Dart package version when the native code has not changed. No
-manual copy or local CMake/OpenSSL installation is required on supported
-targets; see [Native TLS helper](#native-tls-helper) for the platform matrix.
+For TLS (`encrypt: true`, the default), `hook/build.dart` downloads the
+prebuilt helper from the GitHub release pinned by the package. On
+[supported platforms](#native-tls-helper), you don't need to copy files or
+install CMake or OpenSSL. Cleartext connections (`encrypt: false`) use only
+Dart and TCP.
 
-Override the helper path with `MSSQL_TLS_LIBRARY` when needed. For offline
-builds, local helpers, testing, and releasing, see [DEV_README.md](DEV_README.md).
-
-Security of downloaded native assets is protected by in-repo SHA-256 pins
-(`lib/src/native_tls/native_tls_pins.dart`), each release zip’s `SHA256SUMS`,
-and GitHub artifact attestations on every release binary; the build hook
-refuses mismatched helpers.
+To load a specific library, set `MSSQL_TLS_LIBRARY` to its path. See
+[DEV_README.md](DEV_README.md) for offline builds, local helpers, tests, and
+releases.
 
 ## Choosing a SQL Server package
 
-These packages use different transports and expose different APIs. The comparison
-below describes their public documentation, checked on **2026-11-09**. It is not a
-performance benchmark. Versions: this branch **0.5.11**, `mssql` **0.2.0**,
-`mssql_native` **0.2.0**, `mssql_connection` **3.1.0**, `mssql_io` **0.0.6**, and
-`mssql_connect` **0.0.3**. Package links point to those versions.
+These API and platform details come from the packages' public documentation
+as of 2026-11-09. We compared this branch at 0.5.11 with `mssql` 0.2.0,
+`mssql_native` 0.2.0, `mssql_connection` 3.1.0, `mssql_io` 0.0.6, and
+`mssql_connect` 0.0.3. The links point to those versions. We didn't benchmark
+performance.
 
 ### Architecture and platforms
 
@@ -60,8 +52,8 @@ Flutter.
 
 ### Selected documented APIs
 
-“Not documented” means the compared documentation does not advertise that public
-API; it is not a claim about what FreeTDS or SQL Server can do internally.
+"Not documented" means the package docs don't list a public API for that
+operation. FreeTDS or SQL Server may still support it internally.
 
 | Package | Connection pooling | Streaming rows | Explicit query cancellation | Bulk insert API |
 | --- | --- | --- | --- | --- |
@@ -72,17 +64,16 @@ API; it is not a claim about what FreeTDS or SQL Server can do internally.
 | `mssql_io` | Not documented | Not documented | Not documented | Yes, `bulkInsert()` |
 | `mssql_connect` | Not documented | Not documented | Not documented | Not documented |
 
-The bulk APIs above do not imply identical wire protocols or performance.
-`mssql_connection` documents a **login timeout** and reconnect behavior; this is
-separate from a timeout for an already-running query. `mssql_connect` also
-provides dedicated SQL Server Change Tracking methods.
+Bulk insert APIs can differ in wire protocol and performance.
+`mssql_connection` documents a login timeout and reconnect behavior. A login
+timeout doesn't limit how long a running query can take. `mssql_connect` also
+has methods for SQL Server Change Tracking.
 
 ### Native TLS versus pure-Dart TLS
 
-Use `mssql_driver_with_native_tls` when you want a Dart TDS implementation with
-Bulk Load, cancellation, and encrypted multi-packet requests on a standard SDK,
-and can bundle a native TLS helper. It currently implements TDS 7.4, without
-TDS 8.0 strict encryption.
+`mssql_driver_with_native_tls` supports Bulk Load, cancellation, and encrypted
+multi-packet requests on a standard Dart SDK if you can bundle the native TLS
+helper. It uses TDS 7.4 and doesn't support TDS 8.0 strict encryption.
 
 The published `mssql` package needs no native library and supports TDS 8.0 strict
 encryption. For legacy TDS 7.x encryption, it documents a workaround using
@@ -91,13 +82,12 @@ large statements. Its strict mode starts TLS before TDS and avoids that legacy
 workaround. The compared version does not support the TDS Bulk Load protocol.
 See its [TLS behavior and limitations](https://pub.dev/packages/mssql/versions/0.2.0).
 
-Choose a FreeTDS-based package when you prefer that protocol implementation;
-`mssql_native` also exposes pooling, streaming, cancellation, stored procedures,
-and bulk copy. Compare the API and deployment requirements for your target
-platforms before choosing.
+If you prefer FreeTDS, `mssql_native` supports pooling, streaming, cancellation,
+stored procedures, and bulk copy. Check the API and deployment requirements
+for each platform you target.
 
-The repository's patched-SDK experiment is described in
-[DEV_README.md](DEV_README.md#experimental-pure-dart-tls-fork).
+See [DEV_README.md](DEV_README.md#experimental-pure-dart-tls-fork) for the
+experimental fork that runs on a patched Dart SDK.
 
 ## Quick start
 
@@ -118,11 +108,9 @@ print(result[0]['name']); // Alice
 await conn.close();
 ```
 
----
+## LAN and on-premises connections
 
-## LAN / on-prem cookbook
-
-Defaults favor local SQL Server / Docker Edge as well as production. Common LAN patterns:
+The defaults cover local SQL Server, Docker Edge, and production deployments.
 
 ### Connection strings
 
@@ -136,9 +124,10 @@ final conn = await MssqlConnection.connectFromString(
 // URL form: sqlserver://sa:…@10.0.0.5:1433?database=app&encrypt=false
 ```
 
-`User Id=DOMAIN\user` opens NTLM. Pool: `MssqlPoolConfig.fromConnectionString(…, max: 10)`.
+Use `User Id=DOMAIN\user` for NTLM. To create a pool configuration from the
+same string, call `MssqlPoolConfig.fromConnectionString(…, max: 10)`.
 
-### Timeouts & identity
+### Timeouts and application name
 
 ```dart
 final conn = await MssqlConnection.connect(
@@ -156,11 +145,11 @@ await conn.query('SELECT 1', const {}, Duration(seconds: 2)); // per-call
 
 ### Protocol limits
 
-Protocol size limits are enabled by default to avoid allocating unexpectedly
-large server-controlled values. Tune them for workloads that intentionally read
-large LOB values, use `MssqlProtocolLimits.sqlServerMaximums` for documented SQL
-Server ceilings, or `MssqlProtocolLimits.unlimited` for the old compatibility
-behaviour.
+By default, the driver limits how much memory it allocates for sizes reported
+by the server. If you read large LOBs, raise the relevant limits or use
+`MssqlProtocolLimits.sqlServerMaximums` for SQL Server's documented maximums.
+`MssqlProtocolLimits.unlimited` restores the previous behavior without size
+limits.
 
 ```dart
 final conn = await MssqlConnection.connect(
@@ -179,7 +168,7 @@ final conn = await MssqlConnection.connect(
 );
 ```
 
-### Pool health & session reset
+### Pool health and session reset
 
 ```dart
 final pool = MssqlPool(MssqlPoolConfig(
@@ -199,7 +188,8 @@ try {
 }
 ```
 
-`resetOnRelease` clears session temp tables and restores the login database. Disable only if you intentionally share `#temp` across borrowers.
+`resetOnRelease` clears temporary tables and restores the login database.
+Disable it only if you want borrowers to share `#temp` tables.
 
 ### Named instances
 
@@ -213,7 +203,7 @@ await MssqlConnection.connect(
 // Explicit port skips Browser: r'sql01\SQLEXPRESS,15001'
 ```
 
-### Bulk insert & TVP
+### Bulk insert and table-valued parameters
 
 ```dart
 await conn.bulkInsert('dbo.Items', ['Id', 'Name'], [
@@ -263,7 +253,7 @@ await conn.query('SELECT Id FROM @ids', {
 });
 ```
 
-### NTLM (domain SQL)
+### NTLM for domain accounts
 
 ```dart
 await MssqlConnection.connectNtlm(
@@ -288,7 +278,7 @@ print(r.output['outVal']);
 print(r.resultSets);     // SELECT sets inside the proc
 ```
 
-### Diagnostics & transient retry
+### Diagnostics and retries for transient errors
 
 ```dart
 conn.onInfoMessage = (info) {
@@ -312,7 +302,7 @@ await MssqlTransient.retry(
 );
 ```
 
-### Isolation & savepoints
+### Isolation and savepoints
 
 ```dart
 await conn.transaction((c) async {
@@ -325,7 +315,7 @@ await conn.transaction((c) async {
 
 ### Parameters and SQL Server-specific types
 
-Use ordinary Dart values first. The driver infers the usual SQL Server types:
+The driver infers SQL Server parameter types from ordinary Dart values.
 
 ```dart
 await conn.query('SELECT @id, @price, @enabled, @name, @created, @data, @none', {
@@ -339,9 +329,9 @@ await conn.query('SELECT @id, @price, @enabled, @name, @created, @data, @none', 
 });
 ```
 
-Use an `Mssql*` helper when the SQL Server type cannot be represented by a
-bare Dart value, or when its exact width, encoding, precision, or legacy type
-matters:
+Use an `Mssql*` helper for SQL Server types that have no direct Dart
+equivalent or when you need a specific width, encoding, precision, or legacy
+type.
 
 ```dart
 await conn.query('SELECT @g, @m, @d, @dec, @v, @day, @tod, @dt, @sd, @x, @b, @n, @c, @bin, @rv', {
@@ -366,12 +356,12 @@ await conn.query('SELECT @g, @m, @d, @dec, @v, @day, @tod, @dt, @sd, @x, @b, @n,
 });
 ```
 
-### Always On / HA
+### Always On and failover
 
-Connection establishment supports Always On read-only routing, parallel dialing
-of multi-subnet listeners, and an initial database-mirroring failover partner.
-This is not transparent failover for an already-running command: an in-flight
-connection lost during a role change must be retried by the application.
+When opening a connection, the driver can request Always On read-only routing,
+try multiple listener addresses in parallel, or fall back to a database
+mirroring partner. If a role change breaks the connection during a command,
+your application must handle the retry.
 
 ```dart
 // Read-only routing via AG listener (database required)
@@ -391,7 +381,7 @@ final conn = await MssqlConnection.connectFromString(
 );
 ```
 
-### KeepAlive + session init
+### TCP keepalive and session initialization
 
 ```dart
 final conn = await MssqlConnection.connect(
@@ -413,8 +403,6 @@ final pool = MssqlPool(MssqlPoolConfig(
   sessionInitSql: 'SET XACT_ABORT ON;',
 ));
 ```
-
----
 
 ## API reference
 
@@ -545,12 +533,11 @@ await conn.cancel();         // Attention cancel in-flight query
 await conn.close();
 ```
 
----
-
 ### MssqlPool
 
-A connection pool with configurable min/max, idle reaping, and acquire timeouts.
-Mirrors the node-mssql / tarn pool model.
+MssqlPool follows the node-mssql / tarn model. You can set the minimum and
+maximum pool sizes, when to close idle connections, and how long callers wait
+for a connection.
 
 #### Creating a pool
 
@@ -577,7 +564,7 @@ final pool = MssqlPool(MssqlPoolConfig(
 await pool.open();
 ```
 
-#### Pool observability
+#### Pool statistics and events
 
 ```dart
 print(pool.stats);
@@ -615,7 +602,7 @@ await pool.transaction((conn) async {
 });
 ```
 
-#### Manual acquire / release
+#### Acquiring and releasing connections manually
 
 ```dart
 final conn = await pool.acquire();
@@ -632,11 +619,9 @@ try {
 await pool.close(); // closes idle connections, rejects any pending acquires
 ```
 
----
-
 ### MssqlException
 
-All driver and server errors throw `MssqlException`:
+Catch `MssqlException` to inspect driver and SQL Server errors.
 
 ```dart
 try {
@@ -649,11 +634,9 @@ try {
 }
 ```
 
----
-
 ### Parameters
 
-Named parameters use `@name` placeholders. Supported Dart → SQL type mappings:
+Use `@name` placeholders for named parameters. The Dart value determines the SQL Server type.
 
 | Dart type    | SQL Server type             |
 |--------------|-----------------------------|
@@ -679,8 +662,6 @@ Named parameters use `@name` placeholders. Supported Dart → SQL type mappings:
 | `MssqlOutput`| OUTPUT / INPUT-OUTPUT (with [call]) |
 | `null`       | NULL (any type)             |
 
----
-
 ### Supported SQL Server types (read)
 
 | Category     | Types                                                                        |
@@ -697,20 +678,16 @@ Named parameters use `@name` placeholders. Supported Dart → SQL type mappings:
 | Misc         | SQL_VARIANT (→ decoded inner value), UDT (→ raw `List<int>`)                |
 | Null         | NULL for any type (→ `null`)                                                 |
 
----
+## TLS encryption
 
-## TLS / Encryption
+TDS 7.x carries the TLS handshake in PRELOGIN packets, then switches to raw TLS
+for the rest of the session. The bundled OpenSSL transport serializes reads
+and writes so multi-packet requests, Bulk Load, and Attention cancellation
+can share the connection.
 
-TDS 7.x wraps the TLS handshake in PRELOGIN packets, then switches to raw TLS
-for the rest of the session. On Windows, Linux, Android, macOS, and iOS,
-encrypted connections use the bundled native OpenSSL transport. It serializes TLS reads and writes so
-multi-packet requests, Bulk Load, and Attention cancellation remain reliable.
-Cleartext connections continue to use Dart and TCP only.
-
-On Apple platforms, default certificate validation uses the macOS/iOS system
-trust store and hostname policy through Security.framework. Explicit
-`trustedCertificateFile` and `trustedCertificateDirectory` values continue to
-use the supplied PEM roots.
+On macOS and iOS, Security.framework checks the certificate chain and hostname
+against the system trust store by default. If you set `trustedCertificateFile`
+or `trustedCertificateDirectory`, OpenSSL uses the PEM roots you supply.
 
 ```dart
 // Production (Azure SQL, SQL Server with TLS)
@@ -742,17 +719,16 @@ final conn = await MssqlConnection.connect(
 );
 ```
 
-If the server requires encryption (`forceencryption=1`) but the client passes
-`encrypt: false`, connect fails immediately with a clear
-`MssqlException` (`Server requires encryption…`) — it does not advertise
-“not supported” and then upgrade (that path caused SQL Error 17828).
+If the server requires encryption (`forceencryption=1`) and you pass
+`encrypt: false`, the driver immediately throws `MssqlException`
+(`Server requires encryption…`). Advertising no TLS support and then
+upgrading caused SQL Server error 17828.
 
-Connection-string keys: `Encrypt`, `TrustServerCertificate`,
-`TrustedCertificateFile` (`CAFile`), `TrustedCertificateDirectory` (`CAPath`),
-and `HostNameInCertificate` (also on `sqlserver://` URLs). The same options
-exist on `MssqlPoolConfig` / `MssqlPoolConfig.fromConnectionString`.
-
----
+Both keyword connection strings and `sqlserver://` URLs accept `Encrypt`,
+`TrustServerCertificate`, `TrustedCertificateFile` (`CAFile`),
+`TrustedCertificateDirectory` (`CAPath`), and `HostNameInCertificate`.
+You can also set these options on `MssqlPoolConfig` or use
+`MssqlPoolConfig.fromConnectionString`.
 
 ## Requirements
 
@@ -760,19 +736,17 @@ exist on `MssqlPoolConfig` / `MssqlPoolConfig.fromConnectionString`.
 - macOS 12+ or iOS 15+ when targeting Apple platforms
 - SQL Server 2008 R2 or later (TDS 7.4 / protocol 0x04000074)
 - Azure SQL Database / Azure SQL Edge
-- Port 1433 (or custom) reachable from the Dart process
-- For `encrypt: true`: network access on first build so `hook/build.dart` can
-  download the platform helper (or a local build — see [DEV_README.md](DEV_README.md))
-
----
+- Access from the Dart process to port 1433 or your custom SQL Server port
+- For `encrypt: true`, network access on the first build so `hook/build.dart`
+  can download the helper, or a [local build](DEV_README.md)
 
 ## Native TLS helper
 
-TLS uses a small OpenSSL-backed shared library. Published package versions
-download it automatically via the Dart build hook from the pinned native GitHub
-Release. Multiple Dart package versions can reuse the same native Release when
-the helper is unchanged. Security of those downloads is protected by in-repo
-SHA-256 pins and each zip’s `SHA256SUMS`.
+The helper is an OpenSSL shared library. Several Dart package versions can
+use the same native release, so its tag may be older than the package version.
+The build hook rejects downloads that don't match both the SHA-256 pins in
+`lib/src/native_tls/native_tls_pins.dart` and the archive's `SHA256SUMS`.
+Each release binary also has a GitHub artifact attestation.
 
 | Platform | Library | Release asset |
 | --- | --- | --- |
@@ -782,20 +756,22 @@ SHA-256 pins and each zip’s `SHA256SUMS`.
 | macOS arm64 / x64 | `libmssql_tls.dylib` | `mssql-tls-macos.zip` |
 | iOS device arm64; Simulator arm64 / x64 | `libmssql_tls.dylib` | `mssql-tls-ios.zip` |
 
-Flutter bundles Apple code assets into the application and signs them with the
-app. An iOS app connecting to a SQL Server on the local network must also
-declare an appropriate `NSLocalNetworkUsageDescription` in its `Info.plist`.
+Flutter bundles and signs Apple code assets with the app. If your iOS app
+connects to SQL Server on the local network, explain why in
+`NSLocalNetworkUsageDescription` in `Info.plist`.
 
-Local builds, CI artifacts, testing, and releasing: [DEV_README.md](DEV_README.md).
+See [DEV_README.md](DEV_README.md) for local builds, CI artifacts, tests,
+and releases.
 
 ## Limitations
 
-- Tested with SQL Server 2017, 2019, 2022, and 2025. Earlier versions from SQL
-  Server 2012 onward should be protocol-compatible through TDS 7.4 but are not
-  currently tested.
-- TLS on Windows, Linux, Android, macOS, and iOS requires the native OpenSSL
-  helper. A pure-Dart TLS fallback is not provided in 0.5.0; use 0.4.1 only
-  when its encrypted
-  multi-packet and Bulk Load limitations are acceptable.
-- Azure AD authentication requires a bearer token supplied by the caller (e.g. obtained via `azure_identity`); the driver does not fetch tokens itself.
-- Prepared statement handles (`sp_prepare` / `sp_execute`) are not supported. All parameterized queries use `sp_executesql`, which SQL Server plan-caches by query hash, so repeated-query performance is similar in practice.
+- We test against SQL Server 2017, 2019, 2022, and 2025. Earlier versions
+  from SQL Server 2012 onward should work with TDS 7.4 but remain untested.
+- TLS requires the native OpenSSL helper on all supported platforms. Version
+  0.5.0 has no pure-Dart fallback. Use 0.4.1 only if you can work within its
+  limits on encrypted multi-packet requests and Bulk Load.
+- For Azure AD login, supply a bearer token before connecting, for example
+  through `azure_identity`. The connection doesn't request a token during login.
+- The driver doesn't support prepared statement handles (`sp_prepare` /
+  `sp_execute`). It uses `sp_executesql` for parameterized queries. SQL Server
+  caches plans by query hash, so repeated queries usually perform similarly.

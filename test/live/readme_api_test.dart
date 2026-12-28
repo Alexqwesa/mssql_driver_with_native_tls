@@ -1,5 +1,4 @@
-// Verifies every API snippet documented in README.md actually compiles and
-// behaves as described. One test per README code block / bullet point.
+// Checks that the API examples in README.md compile and behave as documented.
 
 import 'dart:async';
 import 'package:test/test.dart';
@@ -26,7 +25,7 @@ Future<MssqlConnection> openConn() => MssqlConnection.connect(
 
 void main() {
   if (!beginLiveSuite()) return;
-  // ── MssqlConnection.connect params ─────────────────────────────────────────
+  // MssqlConnection.connect params
 
   group('MssqlConnection.connect', () {
     test('all named params compile and connect', () async {
@@ -45,8 +44,8 @@ void main() {
     });
 
     test('connect without explicit port uses default 1433 signature', () async {
-      // port is optional — verify it compiles without it. The connection will
-      // fail (no server on 1433) but that's fine; we just need it to compile.
+      // Omit the optional port to check the call signature. The test server
+      // may be listening on a different port from the default (1433).
       try {
         await MssqlConnection.connect(
           host: '127.0.0.1',
@@ -55,23 +54,22 @@ void main() {
           timeout: const Duration(seconds: 2),
         );
       } catch (_) {
-        // Expected — no server on 1433. Named params compiled fine.
+        // The signature is valid even if nothing listens on port 1433.
       }
     });
   });
 
-  // ── AzureAdAuth constructors ────────────────────────────────────────────────
+  // AzureAdAuth constructors
 
   group('AzureAdAuth', () {
     test('AzureAdAuth.fromToken(token) is the correct factory', () {
-      // README previously showed AzureAdAuth(bearerToken: token) — that's wrong.
-      // The real API is AzureAdAuth.fromToken(token).
+      // Create the Azure AD configuration from an existing token.
       final auth = AzureAdAuth.fromToken('fake-token');
       expect(auth.bearerToken, equals('fake-token'));
     });
   });
 
-  // ── conn.query return value API ─────────────────────────────────────────────
+  // conn.query return value API
 
   group('MssqlResult API', () {
     late MssqlConnection conn;
@@ -141,7 +139,7 @@ void main() {
     });
   });
 
-  // ── conn.execute ────────────────────────────────────────────────────────────
+  // conn.execute
 
   group('conn.execute', () {
     late MssqlConnection conn;
@@ -158,7 +156,7 @@ void main() {
     });
   });
 
-  // ── conn.queryMultiple ──────────────────────────────────────────────────────
+  // conn.queryMultiple
 
   group('conn.queryMultiple', () {
     late MssqlConnection conn;
@@ -193,7 +191,7 @@ void main() {
     });
   });
 
-  // ── conn.queryStream ────────────────────────────────────────────────────────
+  // conn.queryStream
 
   group('conn.queryStream', () {
     late MssqlConnection conn;
@@ -232,7 +230,7 @@ void main() {
     });
   });
 
-  // ── transactions ────────────────────────────────────────────────────────────
+  // transactions
 
   group('transactions', () {
     late MssqlConnection conn;
@@ -280,7 +278,7 @@ void main() {
     });
   });
 
-  // ── conn.isOpen / conn.database / conn.close ────────────────────────────────
+  // conn.isOpen / conn.database / conn.close
 
   group('connection state', () {
     test('isOpen is true after connect', () async {
@@ -302,7 +300,7 @@ void main() {
     });
   });
 
-  // ── MssqlPool API ───────────────────────────────────────────────────────────
+  // MssqlPool API
 
   group('MssqlPool', () {
     test('MssqlPoolConfig all documented params compile', () {
@@ -321,7 +319,7 @@ void main() {
         connectionTimeout: const Duration(seconds: 30),
       ));
       expect(pool, isA<MssqlPool>());
-      // Don't open — just verify the config compiles.
+      // Check the configuration without opening the pool.
     });
 
     test('MssqlPoolConfig.ntlm params compile', () {
@@ -340,7 +338,7 @@ void main() {
       ));
       expect(pool.config.ntlmDomain, 'CORP');
       expect(pool.config.ntlmWorkstation, 'DEV');
-      // Don't open — needs domain SQL / NTLM.
+      // Opening this pool requires a domain server with NTLM.
     });
 
     test('MssqlPoolConfig.azureAd params compile', () {
@@ -355,7 +353,7 @@ void main() {
       ));
       expect(pool.config.azureAdAuth!.bearerToken, 'fake-token');
       expect(pool.config.encrypt, isTrue);
-      // Don't open — needs Azure SQL + real token.
+      // Opening this pool requires Azure SQL and a valid token.
     });
 
     test('pool.open() pre-warms min connections', () async {
@@ -518,7 +516,7 @@ void main() {
     });
   });
 
-  // ── MssqlException API ──────────────────────────────────────────────────────
+  // MssqlException API
 
   group('MssqlException', () {
     late MssqlConnection conn;
@@ -562,7 +560,7 @@ void main() {
     });
   });
 
-  // ── Parameter type mappings ─────────────────────────────────────────────────
+  // Parameter type mappings
 
   group('parameter types', () {
     late MssqlConnection conn;
@@ -611,7 +609,7 @@ void main() {
     });
   });
 
-  // ── TLS / encryption ────────────────────────────────────────────────────────
+  // TLS / encryption
 
   group('TLS encryption', () {
     test('encrypt:false connects to local container', () async {

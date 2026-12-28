@@ -1,15 +1,14 @@
 # Maintainer notes
 
-Developer-facing guidance for `mssql_driver_with_native_tls`.
-Consumer docs live in [README.md](README.md).
+For help using `mssql_driver_with_native_tls` in an app, see [README.md](README.md).
 
 ## Testing
 
-Offline, native TLS, Docker matrix, and opt-in live SQL Server testing:
-
-- [README_TESTS.md](README_TESTS.md) — how to run the suites
-- [test/README.md](test/README.md) — coverage map by category
-- [tool/README.md](tool/README.md) — `full_tests.sh` / `full_tests.ps1` and related scripts
+- [README_TESTS.md](README_TESTS.md) explains how to run the offline, native
+  TLS, Docker matrix, and opt-in live SQL Server tests.
+- [test/README.md](test/README.md) lists coverage by category.
+- [tool/README.md](tool/README.md) covers `full_tests.sh`, `full_tests.ps1`,
+  and related scripts.
 
 ```bash
 dart test                          # offline; live tests skip without MSSQL_LIVE_TESTS=1
@@ -19,7 +18,7 @@ bash tool/full_tests.sh --matrix   # SQL Server version matrix
 
 ## Install from the development branch
 
-Use this only when testing changes that have not reached pub.dev:
+Use the Git dependency only to test changes that haven't reached pub.dev.
 
 ```yaml
 dependencies:
@@ -33,7 +32,7 @@ dependencies:
 dart pub get
 ```
 
-Build-hook overrides belong in the consuming application's `pubspec.yaml`:
+Set build hook overrides in the application's `pubspec.yaml`.
 
 ```yaml
 hooks:
@@ -44,37 +43,35 @@ hooks:
       force_download: true  # ignore local helpers and download the pinned asset
 ```
 
-Normally, omit `release_tag`; the hook uses `nativeTlsPinnedReleaseTag` from
-the installed package. An arbitrary override is rejected unless the package
-contains matching SHA-256 pins.
+Omit `release_tag` to use `nativeTlsPinnedReleaseTag` from the installed
+package. The hook accepts an override only if the package contains matching
+SHA-256 pins.
 
 ## Experimental pure-Dart TLS fork
 
-The repository also has an experimental
-[`mssql` 0.6.x fork](https://github.com/Alexqwesa/mssql-dart/tree/v0.6.0).
-It shares this driver's Dart TDS implementation but uses an explicit
-TLS-fragment API instead of the native OpenSSL helper. Encrypted connections
-require a patched Dart SDK; this is intended for testing that runtime approach.
-It is distinct from the published pure-Dart
-[`mssql`](https://pub.dev/packages/mssql) package, which runs on a standard SDK.
+The experimental
+[`mssql` 0.6.x fork](https://github.com/Alexqwesa/mssql-dart/tree/v0.6.0)
+shares this driver's Dart TDS implementation. It tests an explicit TLS
+fragment API in place of the native OpenSSL helper, so encrypted connections
+require a patched Dart SDK. The published pure-Dart
+[`mssql`](https://pub.dev/packages/mssql) package runs on a standard SDK.
 
 ## Native TLS — local build
 
-Hook resolution order at runtime:
+At runtime, the loader looks for the helper in this order.
 
-1. `MSSQL_TLS_LIBRARY` environment override
-2. Code asset from `hook/build.dart` (`DynamicLibrary.codeAsset`). On Windows,
-   in `dart run` / `dart test` runs, the loader opens a private copy of it in
-   `%TEMP%\mssql_driver_with_native_tls\<SHA-256>\` instead of the file the Dart
-   tool bundled in `.dart_tool\lib`: each `dart run` / `dart test` re-copies
-   that file from the hook's cache (no download), which Windows refuses while a
-   process (a running server) has it loaded. Nothing to configure.
-3. Platform linker name (bundled app library or process search path)
-4. Checked-out `native/bin/<platform>/` or `dist/<platform>/<slice>/`
+1. The path in `MSSQL_TLS_LIBRARY`
+2. The code asset from `hook/build.dart` (`DynamicLibrary.codeAsset`)
+3. The library name in the app bundle or the platform linker's search path
+4. A local build in `native/bin/<platform>/` or `dist/<platform>/<slice>/`
 
-### Windows — `tool/build_native.ps1`
+On Windows, each `dart run` or `dart test` copies the DLL from the hook cache
+into `.dart_tool\lib` without downloading it again. Windows can't replace a
+loaded DLL, so a running server could block the next `dart run` or `dart test`.
+The loader avoids that lock by opening a private copy in
+`%TEMP%\mssql_driver_with_native_tls\<SHA-256>\`. This needs no configuration.
 
-Dependencies:
+### Windows (`tool/build_native.ps1`)
 
 - Visual Studio 2022 with the C++ desktop workload (needs `VsDevCmd.bat`)
 - [CMake](https://cmake.org/) ≥ 3.24
@@ -87,12 +84,12 @@ Dependencies:
 .\tool\build_native.ps1
 ```
 
-Copies `mssql_tls.dll` to `native/bin/windows-x64/`.
+The script copies `mssql_tls.dll` to `native/bin/windows-x64/`.
 
 ### Linux
 
-To build the Linux x64 release helper with the same glibc 2.36 baseline
-used by CI, run this from the repository root:
+Run the Docker build from the repository root to use the same glibc 2.36
+baseline as CI for the Linux x64 release helper.
 
 ```bash
 docker build --pull --platform linux/amd64 -f native/linux-x64.Dockerfile \
@@ -103,11 +100,11 @@ The build runs the native TLS tests on Debian 12 and exports
 `build/linux-glibc236/libmssql_tls.so`. For an existing application bundle,
 copy it over the bundled helper in the runtime image, or install it separately
 and set `MSSQL_TLS_LIBRARY` to its absolute path before starting the service.
-To distribute a new baseline through pub.dev, run **Release native assets**
-for the new package version so the build hook picks up the new binary and hash.
+To ship a new baseline through pub.dev, run **Release native assets** for the
+new package version. The build hook will use the new binary and hash.
 
-Dependencies: a C++17 toolchain, CMake ≥ 3.24, Ninja, and OpenSSL headers
-(`libssl-dev` on Debian/Ubuntu).
+For a local build, install a C++17 toolchain, CMake ≥ 3.24, Ninja, and the
+OpenSSL headers (`libssl-dev` on Debian or Ubuntu).
 
 ```bash
 bash tool/build_native.sh
@@ -121,131 +118,116 @@ cp build/native/libmssql_tls.so native/bin/linux-x64/
 
 ### Android
 
-Dependencies: Android NDK r27 (or compatible), CMake, Ninja, Perl, Make, curl.
-The script downloads pinned OpenSSL and statically links it:
+Install Android NDK r27 or a compatible version, CMake, Ninja, Perl, Make,
+and curl. The script downloads the pinned OpenSSL version and links it
+statically.
 
 ```bash
 export ANDROID_NDK_HOME=/path/to/android-ndk
 bash tool/build_android_native.sh
 ```
 
-Outputs land in `dist/android/<abi>/`.
+The script writes the helpers to `dist/android/<abi>/`.
 
 ### macOS and iOS
 
-Dependencies: macOS with Xcode command-line tools, CMake ≥ 3.24, Ninja, Perl,
-Make, and curl. The script downloads the same pinned OpenSSL source used for
-Android, builds it statically, and links thin dylibs for each Apple slice:
+On macOS, install the Xcode command-line tools, CMake ≥ 3.24, Ninja, Perl,
+Make, and curl. The script downloads the same pinned OpenSSL source as the
+Android build and links it statically into a separate dylib for each target.
 
 ```bash
 bash tool/build_apple_native.sh
 ```
 
-Outputs:
-
 - `dist/macos/{arm64,x86_64}/libmssql_tls.dylib`
 - `dist/ios/iphoneos/arm64/libmssql_tls.dylib`
 - `dist/ios/iphonesimulator/{arm64,x86_64}/libmssql_tls.dylib`
 
-The defaults are macOS 12 and iOS 15. Override them only when validating a
-different supported baseline with `MSSQL_MACOS_MIN` / `MSSQL_IOS_MIN`.
-Default Apple certificate validation uses Security.framework and the system
-trust store; explicit PEM CA paths still use OpenSSL validation.
+The default deployment targets are macOS 12 and iOS 15. Set `MSSQL_MACOS_MIN`
+or `MSSQL_IOS_MIN` only to test another supported baseline.
+
+Security.framework uses the system trust store by default. If you supply
+PEM CA paths, OpenSSL validates the certificate.
 
 ## Prebuilt release artifacts
 
-The manual Release native assets workflow is the only workflow that builds the
-native binaries. It records their Release tag and hashes in
-`native_tls_pins.dart`, then attaches the ZIPs (with `SHA256SUMS`) to
-[GitHub Releases](https://github.com/Alexqwesa/mssql-dart/releases).
+Only the manual **Release native assets** workflow builds the release binaries.
+It records the tag and hashes in `native_tls_pins.dart` and attaches the ZIPs
+with `SHA256SUMS` to [GitHub Releases](https://github.com/Alexqwesa/mssql-dart/releases).
 
-The pinned native Release tag is independent of the Dart package version. A
-package-only release keeps the existing pins, so both
+The native release has its own version. For a Dart-only release,
 [Publish](https://github.com/Alexqwesa/mssql-dart/actions/workflows/publish.yml)
-and the consumer build hook reuse and verify those existing Release assets.
+and the app's build hook both verify and reuse the existing binaries.
 
-## Recommended release process
+## Releasing a package
 
-1. **Prepare release**  
-   On your release branch (e.g. `mssql_driver_with_native_tls`): finalize
-   native TLS source, set the plain `X.Y.Z` in `pubspec.yaml`, update
-   `CHANGELOG.md`, and push. The release workflow files must exist on that
-   branch (`.github/workflows/release_native_assets.yml`).
+On the release branch (for example, `mssql_driver_with_native_tls`), finish any
+native TLS changes, set the version to `X.Y.Z` in `pubspec.yaml`, update
+`CHANGELOG.md`, and push. Make sure the branch includes
+`.github/workflows/release_native_assets.yml`.
 
-2. **Choose the release path**
+### If the native code or toolchain changed
 
-   To recover after tagging, open the **original** Actions run and choose
-   **Re-run failed jobs** (CLI: `gh run rerun RUN_ID --failed`). The release
-   job reuses the original prepared artifact and pinned commit. It checks
-   existing asset digests before uploading missing files to a draft. Recovery
-   requires the run artifact to still be available. A fresh dispatch with an
-   existing version tag is refused.
+- In GitHub Actions, select **Release native assets**, then **Run workflow**.
+  Under **Use workflow from**, choose `mssql_driver_with_native_tls` or your
+  release branch. GitHub pins and tags the code on that branch. Select
+  **Run workflow** again.
+- From the CLI, specify the release branch with `--ref`.
 
-   If native code or its toolchain changed, run **Release native assets**. The
-   workflow builds and pins fresh helpers, creates the package tag, uploads the
-   assets, and starts Publish. Pick the release branch in the UI:
-
-   You do **not** need this on `main`. The branch dropdown is what selects
-   the code that gets pinned and tagged:
-
-   - GitHub: **Actions** → **Release native assets** → **Run workflow**
-     → **Use workflow from:** `mssql_driver_with_native_tls` (not `main`)  
-     → Run workflow  
-   - CLI:
      ```bash
      gh workflow run release_native_assets.yml --ref mssql_driver_with_native_tls
      ```
 
-   If native code did not change, do not run the native-assets workflow. Keep
-   `nativeTlsPinnedReleaseTag` unchanged and create the package tag normally:
+The workflow refuses to reuse an existing `vX.Y.Z` tag. It builds helpers
+for Windows, Linux, Android, macOS, and iOS, then commits any changed pins
+(`ci: pin native TLS SHA-256 for vX.Y.Z`). It pushes the annotated `vX.Y.Z`
+tag, uploads and attests the same binaries, and starts **Publish** on the tag.
+
+The first release with macOS and iOS support required this workflow because
+`v0.5.5` had no Apple ZIPs or SHA-256 pins. Later Dart-only releases can
+reuse a native release that includes them.
+
+### If only Dart code or documentation changed
+
+Leave `nativeTlsPinnedReleaseTag` unchanged and skip the native build.
+Push the package tag to start **Publish**.
 
    ```bash
    git tag -a vX.Y.Z -m "Release vX.Y.Z"
    git push origin vX.Y.Z
    ```
 
-   The tag-triggered Publish workflow will reuse the pinned native Release.
+### Verify and publish
 
-   The first package release that advertises macOS/iOS support is an exception:
-   it **must** use **Release native assets**, because the currently pinned
-   `v0.5.5` Release has no Apple ZIPs or Apple SHA-256 pins. Later package-only
-   releases can reuse the first complete Apple-capable native Release.
-
-   **`gh workflow run` 404 / workflow missing:** the workflow file must exist
-   on the **default branch** (`main`) or the API returns
-   `workflow release_native_assets.yml not found on the default branch`. Copy
-   `.github/workflows/release_native_assets.yml` and `native-tls-build.yml` onto `main`
-   and push — that only registers the Action; you still always run it with
-   `--ref` / **Use workflow from** set to the release branch.
-
-   When run, the native-assets workflow:
-
-   - builds fresh Windows / Linux / Android / macOS / iOS helpers
-   - refuses to continue if `vX.Y.Z` already exists
-   - commits pins when hashes changed (`ci: pin native TLS SHA-256 for vX.Y.Z`)
-   - creates and pushes annotated tag `vX.Y.Z`
-   - uploads those **same** binaries to the GitHub Release and attests them
-   - starts **Publish** on that tag
-
-3. **Publish on the package tag**
-   Downloads the Release zips from `nativeTlsPinnedReleaseTag`, verifies them
-   against the committed hashes, and never rebuilds them. It runs tests, then
-   waits on the `pub.dev` Environment.
-
-   Verify a downloaded asset (example):
+**Publish** downloads the ZIPs from `nativeTlsPinnedReleaseTag`, checks
+them against the committed hashes, runs the tests, then waits for approval
+in the `pub.dev` environment. You can verify a downloaded asset's attestation
+locally.
 
    ```bash
    gh attestation verify mssql-tls-linux-x64.zip --owner Alexqwesa
    ```
 
-4. **Approve publication**  
-   Approve the `pub.dev` Environment deployment when ready.
+Approve the `pub.dev` deployment to publish the tagged package. The app's
+build hook downloads the pinned native release, even if its tag is older.
 
-5. **Publish**  
-   The action publishes the tagged package. The consumer hook downloads from
-   the pinned native Release, which can be older than the package tag.
+### If the workflow is missing
 
-## Pin tooling (optional / local)
+If `gh workflow run` returns 404 or reports
+`workflow release_native_assets.yml not found on the default branch`, copy
+`.github/workflows/release_native_assets.yml` and `native-tls-build.yml` to
+`main` and push. This registers the workflow on the default branch. Keep
+`--ref` or **Use workflow from** set to the release branch.
+
+### If a release fails after tagging
+
+Open the original Actions run and choose **Re-run failed jobs**, or run
+`gh run rerun RUN_ID --failed`. The original build artifact must still be
+available. The job reuses that artifact and the pinned commit, checks the
+digests of existing assets, and uploads only the files missing from the
+draft. A new run can't reuse the tag.
+
+## Updating and checking pins locally
 
 ```bash
 # write / refresh pins from CI artifact directory
@@ -257,4 +239,10 @@ dart run tool/update_native_tls_pins.dart --from-dir path/to/mssql-tls-artifacts
 
 ## Encrypted transfer benchmark
 
-With `MSSQL_HOST`, `MSSQL_PORT`, `MSSQL_USER`, and `MSSQL_PASSWORD` set for a test database, run `dart run tool/benchmark_tls_transfer.dart`. The default transfers 128 MiB in each direction over TLS using a session-local table. Pass a row count to change the workload. For the repository�s self-signed SQL Server fixture, set `MSSQL_TRUST_SERVER_CERTIFICATE=1`.
+Set `MSSQL_HOST`, `MSSQL_PORT`, `MSSQL_USER`, and `MSSQL_PASSWORD` for a test
+database. For the repository's self-signed SQL Server fixture, also set
+`MSSQL_TRUST_SERVER_CERTIFICATE=1`.
+
+Run `dart run tool/benchmark_tls_transfer.dart` to transfer 128 MiB in each
+direction over TLS using a session-local table. Pass a row count to change
+the workload.

@@ -7,16 +7,16 @@
 //     --cwd . \
 //     -- dart run tool/profile_bench.dart
 //
-// Each section is wrapped in a dart:developer Timeline event so the profiler
-// can attribute CPU time to specific driver operations.
+// Each dart:developer Timeline event lets the profiler attribute CPU time
+// to a specific driver operation.
 
 import 'dart:developer';
 import 'dart:io';
 
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
-// Connection details from environment variables. Defaults target the standard
-// local dev container; override for other environments:
+// The benchmark defaults to port 14330. Set MSSQL_PORT to 14334 for the
+// current live test containers. The example below uses the default port.
 //   export MSSQL_HOST=127.0.0.1 MSSQL_PORT=14330
 //   export MSSQL_USER=sa MSSQL_PASSWORD=your_password MSSQL_DATABASE=master
 final _host = Platform.environment['MSSQL_HOST'] ?? '127.0.0.1';
@@ -57,7 +57,7 @@ Future<void> _time(String name, Future<void> Function() fn) async {
   print('  $_iters × $name: avg $avgµs  (${sw.elapsedMilliseconds}ms total)');
 }
 
-// ── 1. Connection open/close ───────────────────────────────────────────────
+// 1. Connection open/close
 
 Future<void> benchConnect() async {
   _header('1. Connection open + close');
@@ -74,7 +74,7 @@ Future<void> benchConnect() async {
       '  $n × connect+close: avg ${sw.elapsedMicroseconds ~/ n}µs  (${sw.elapsedMilliseconds}ms total)');
 }
 
-// ── 2. Simple query ───────────────────────────────────────────────────────
+// 2. Simple query
 
 Future<void> benchSimpleQuery(MssqlConnection conn) async {
   _header('2. Simple query — SELECT 1 (no params)');
@@ -83,7 +83,7 @@ Future<void> benchSimpleQuery(MssqlConnection conn) async {
   });
 }
 
-// ── 3. Parameterised query ────────────────────────────────────────────────
+// 3. Parameterised query
 
 Future<void> benchParamQuery(MssqlConnection conn) async {
   _header('3. Parameterised query — sp_executesql encoding');
@@ -104,7 +104,7 @@ Future<void> benchParamQuery(MssqlConnection conn) async {
   });
 }
 
-// ── 4. Type decoding ──────────────────────────────────────────────────────
+// 4. Type decoding
 
 Future<void> benchTypeDecoding(MssqlConnection conn) async {
   _header('4. Type decoding — server-side round-trips');
@@ -126,7 +126,7 @@ Future<void> benchTypeDecoding(MssqlConnection conn) async {
   });
 }
 
-// ── 5. Multi-row result ───────────────────────────────────────────────────
+// 5. Multi-row result
 
 Future<void> benchMultiRow(MssqlConnection conn) async {
   _header('5. Multi-row result — buffered vs streaming');
@@ -144,7 +144,7 @@ Future<void> benchMultiRow(MssqlConnection conn) async {
   });
 }
 
-// ── 6. execute (DML) ──────────────────────────────────────────────────────
+// 6. execute (DML)
 
 Future<void> benchExecute(MssqlConnection conn) async {
   _header('6. execute — DML path');
@@ -154,7 +154,7 @@ Future<void> benchExecute(MssqlConnection conn) async {
   });
 }
 
-// ── 7. Transaction overhead ───────────────────────────────────────────────
+// 7. Transaction overhead
 
 Future<void> benchTransaction(MssqlConnection conn) async {
   _header('7. Transaction overhead');
@@ -185,7 +185,7 @@ Future<void> benchTransaction(MssqlConnection conn) async {
       '  $n × begin+INSERT+commit: avg ${sw2.elapsedMicroseconds ~/ n}µs  (${sw2.elapsedMilliseconds}ms total)');
 }
 
-// ── 8. Pool throughput ────────────────────────────────────────────────────
+// 8. Pool throughput
 
 Future<void> benchPool() async {
   _header('8. Pool throughput');

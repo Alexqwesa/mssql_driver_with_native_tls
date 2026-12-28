@@ -3,10 +3,9 @@ import 'live_test_gate.dart';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-/// Live round-trips for typed SQL binders (GUID / money / DTO / decimal /
-/// varchar / date / time / datetime / xml / varbinary / nvarchar / binary).
-///
-/// Skips when 127.0.0.1:14330 is unreachable.
+/// Round-trips GUID, money, datetimeoffset, decimal, varchar, date, time,
+/// datetime, XML, varbinary, nvarchar, and binary parameters through SQL Server.
+/// Live cases skip if the configured server is unreachable.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;

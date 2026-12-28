@@ -3,9 +3,9 @@ import 'live_test_gate.dart';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-/// Live queryTimeout + appName against Docker SQL Edge (LAN-style SQL auth).
-///
-/// Requires `dart-mssql` on 127.0.0.1:14330. Skips when unreachable.
+/// Checks queryTimeout and appName on live SQL Server connections using
+/// SQL authentication.
+/// Live cases skip if the configured server is unreachable.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;

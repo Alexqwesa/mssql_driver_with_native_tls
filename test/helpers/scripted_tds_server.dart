@@ -29,8 +29,8 @@ enum ScriptedFault {
 
 /// Local TDS peer that completes a cleartext login, then drops or stalls.
 ///
-/// Used by offline fault injection. It is not a SQL Server: SQL batches other
-/// than the faulted one are answered with an empty DONE token.
+/// For offline fault injection, the server replies to every other SQL batch
+/// with an empty DONE token.
 class ScriptedTdsServer {
   ScriptedTdsServer._(this.listener, this.fault, this.replyBuilder);
 
@@ -39,8 +39,8 @@ class ScriptedTdsServer {
 
   /// Builds the reply to every post-login SQL batch, replacing the empty DONE.
   ///
-  /// Used by connection-level fuzzing to feed hostile bytes through the whole
-  /// driver rather than through [TokenStream] alone.
+  /// Connection fuzz tests use this callback to feed malformed bytes through
+  /// the whole driver, including [TokenStream].
   final List<int> Function(int callIndex)? replyBuilder;
 
   int _replies = 0;

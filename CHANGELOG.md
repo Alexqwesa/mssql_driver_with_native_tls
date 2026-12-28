@@ -2,20 +2,22 @@
 
 ## 0.5.13
 
-* Query timeouts now cover sending the request as well as reading the response.
-  Cancelling a query bounds both the Attention write and its acknowledgement.
-  Cancelling during SQL batch or RPC transmission closes the connection.
-  After transmission, reuse requires a completed Attention write and a
-  DONE_ATTN acknowledgement from SQL Server.
+* Query timeouts cover both sending the request and reading the response.
+  Cancelling a SQL batch or RPC during transmission closes the connection.
+  After transmission, the driver limits how long it waits to send Attention
+  and receive SQL Server's DONE_ATTN acknowledgement. Both must complete
+  before the connection can be reused.
 * Encrypted row streams now pause socket reads when the consumer falls behind.
   Native TLS reads reuse scratch storage and avoid copying full output buffers.
 * During encrypted Bulk Load, Attention follows the first accepted data packet.
   After SQL Server acknowledges cancellation, the connection can be reused.
-* Pool shutdown closes connections that finish opening or validating after
-  shutdown starts. Regression tests also cover shutdown during database reset.
-* Added an encrypted Bulk Load and streaming benchmark and a 256 MiB
-  slow-consumer test. Interrupted native releases can resume from their
-  original build artifacts and verify existing assets before uploading more.
+* If a connection finishes opening or validating during pool shutdown,
+  the pool closes it. Regression tests also cover shutdown during a
+  database reset.
+* Added a benchmark for encrypted Bulk Load and streaming, plus a 256 MiB
+  test for slow consumers.
+* Interrupted native releases can resume from the original build artifacts.
+  The workflow checks existing assets before uploading missing files.
 
 ## 0.5.12
 
@@ -24,58 +26,55 @@
 * Azure AD login now requires an active TLS transport before sending a bearer token.
 * Native TLS writes wait for peer input when OpenSSL requests it. Encrypted
   connections can continue reading beyond 2 GiB of cumulative traffic.
-* Streaming queries now report a timeout even after delivering rows. The
-  connection can be reused after SQL Server acknowledges cancellation and is
-  closed if the acknowledgement times out.
-* The pool now closes a connection if shutdown occurs while its session is
-  being reset for reuse.
+* Streaming queries report timeouts even after delivering rows. The driver
+  keeps the connection open if SQL Server acknowledges cancellation in time.
+  Otherwise it closes the connection.
+* If the pool shuts down during a session reset, it closes that connection.
 * Added live SQL Server coverage for schema migrations, competing writes,
   deadlock recovery, and mixed transactions with savepoints.
 
 ## 0.5.11
 
-* TLS (Windows): fixed a Windows-specific build failure where DLL file locking
-  caused "Access is denied" during concurrent `dart run` / `dart test` runs.
-  The TLS helper now loads from a private copy.
-* TLS: helper lookup is cached per isolate (was: on every connection).
-  Concurrent isolates use separate temporary files when publishing a shared
-  private DLL copy.
-* TLS: the "helper not found" error now says when the build hook downloads the
-  helper (`dart run` / `dart test` / `dart build` / `flutter run|build`, not
-  `dart pub get`) and where the offline instructions are.
+* On Windows, concurrent `dart run` and `dart test` commands could fail with
+  "Access is denied" because Windows locks loaded DLLs. The driver now loads
+  a private copy of the TLS helper.
+* Each isolate looks up the helper once. Concurrent isolates use separate
+  temporary files when creating the shared private DLL copy.
+* The "helper not found" error now points to the offline instructions and
+  explains when the build hook downloads the helper. The hook runs during
+  `dart run`, `dart test`, `dart build`, or `flutter run|build`. Running
+  `dart pub get` alone doesn't download the helper.
 
 ## 0.5.10
 
-* TLS: add macOS 12+ (arm64/x64) and iOS 15+ (arm64 device,
-  arm64/x64 Simulator) native OpenSSL helpers. Apple builds validate default
-  certificate chains and hostnames with the system Security.framework trust
-  store while retaining explicit PEM CA overrides.
-* Build: package, SHA-256 pin, attest, download, and Flutter-smoke-test macOS
-  and iOS code assets alongside the existing Windows, Linux, and Android
-  release binaries.
+* Added native OpenSSL helpers for macOS 12+ (arm64/x64) and iOS 15+
+  (arm64 device, arm64/x64 Simulator). Apple builds use Security.framework
+  and the system trust store to check chains and hostnames by default.
+  You can still supply PEM CA roots.
+* The release workflow now packages, pins SHA-256 hashes for, and attests
+  macOS and iOS code assets alongside the Windows, Linux, and Android
+  binaries. Flutter smoke tests check the downloaded assets.
 
 ## 0.5.9
 
-* Skipped release - setting up github actions...
+* Skipped this release while setting up GitHub Actions.
 
 ## 0.5.8
 
-* Update docs.
+* Updated the documentation.
 
 ## 0.5.7
 
-* TLS: pin GitHub Release helper SHA-256 digests in
-  `lib/src/native_tls/native_tls_pins.dart`. `hook/build.dart` rejects
-  downloads that do not match the in-repo pin and the zip `SHA256SUMS`.
-  Refresh pins with `dart run tool/update_native_tls_pins.dart`
+* `hook/build.dart` checks downloaded TLS helpers against the SHA-256 pins in
+  `lib/src/native_tls/native_tls_pins.dart` and the archive's `SHA256SUMS`.
+  Refresh the pins with `dart run tool/update_native_tls_pins.dart`
   (`--from-dir`, `--check`, `--require-all`).
-* CI: manual **Release native assets** workflow builds helpers, commits SHA-256 pins when
-  needed, pushes `vX.Y.Z`, uploads and attests those same Release binaries;
-  tag **Publish** verifies Release zips against pins (not a rebuild) and
-  publishes to pub.dev after Environment approval.
-  Package-only releases reuse the independently versioned pinned native
-  Release; only native changes require the native-assets workflow.
-* Docs: maintainer notes in `DEV_README.md`.
+* The manual **Release native assets** workflow builds the helpers, commits
+  updated pins when needed, pushes `vX.Y.Z`, and uploads and attests the
+  binaries. **Publish** checks the release ZIPs against the pins and
+  publishes to pub.dev after environment approval. Only native changes
+  require a new build. Package-only releases reuse the pinned native release.
+* Added maintainer notes in `DEV_README.md`.
 
 ## 0.5.2
 
@@ -130,12 +129,12 @@
 
 ## 0.5.0
 
-* **Breaking:** TLS now uses the native OpenSSL transport on Windows, Linux,
-  and Android;
-  the `MSSQL_NATIVE_TLS` switch and Dart `SecureSocket` TLS bridge are removed.
-* TLS: add Android native TLS support for `arm64-v8a`, `armeabi-v7a`, and
-  `x86_64`; encrypted apps load the ABI-specific `libmssql_tls.so` packaged by
-  the consumer, while cleartext remains Dart and TCP only.
+* **Breaking change.** TLS now uses the native OpenSSL transport on Windows,
+  Linux, and Android. Removed the `MSSQL_NATIVE_TLS` switch and the Dart
+  `SecureSocket` TLS bridge.
+* Android apps using TLS load the `libmssql_tls.so` packaged for their ABI
+  (`arm64-v8a`, `armeabi-v7a`, or `x86_64`). Cleartext connections use Dart and
+  TCP only.
 * Build: cross-build, checksum, and release statically-linked Android helper
   archives from GitHub Actions; the local script verifies its pinned OpenSSL
   source before compiling.
@@ -196,22 +195,15 @@
 
 ## 0.4.1
 
-Throw UnsupportedError for multi-packet queries and bulk inserts over TLS. 
-(due to DartVM limitation...)
-
-* TLS: reject encrypted outbound SQL batches and RPC requests that require more
-  than one TDS packet. The current Dart `SecureSocket` bridge cannot safely
-  preserve those packet boundaries.
-* TLS: reject `bulkInsert` on encrypted connections for the same reason.
-  Use an unencrypted connection only on a trusted private network, or use a
-  driver with production-ready TLS Bulk Load support.
-* Tests: replace TLS alignment crash regressions with checks that unsupported
-  encrypted operations fail locally and leave the connection usable(see tests 
-  with throwsUnsupportedError).
+* The Dart VM's `SecureSocket` bridge can't reliably preserve TDS packet
+  boundaries. The driver now throws UnsupportedError for encrypted SQL
+  batches and RPCs that span multiple TDS packets and for `bulkInsert` over
+  TLS. Use an unencrypted connection only on a trusted private network, or
+  use a driver with production-ready support for Bulk Load over TLS.
+* Replaced the TLS alignment crash tests with throwsUnsupportedError checks
+  that verify local rejection leaves the connection usable.
 
 ## 0.4.0
-
-Reimplement TLS + live tests
 
 * TLS: preflight complete TDS messages before encrypted writes so synthetic
   alignment traffic can run only before an independent SQL batch or RPC, never
@@ -220,17 +212,18 @@ Reimplement TLS + live tests
 * Tests: add deterministic TLS alignment packet coverage and opt-in live
   regressions for row-count semantics, multi-packet batches, Attention, and
   Bulk Load against the self-signed SQL Server containers.
-* TLS: replace fragile TLS-record reassembly with go-mssqldb-style PRELOGIN
-  handshake wrap + opaque post-handshake byte passthrough (`TdsTlsBridge`).
-* TLS: avoid Dart `SecureSocket` splitting one TDS packet across two TLS
-  records (8 KiB plaintext ring wrap) by aligning writes — full-size non-EOM
-  packets only, and wrap-fill no-op SQLBatches when needed.
+* The `TdsTlsBridge` wraps the handshake in PRELOGIN packets and passes
+  subsequent bytes through unchanged, following go-mssqldb.
+* Align writes so `SecureSocket` doesn't split a TDS packet across two
+  TLS records when its 8 KiB plaintext ring wraps. Send full-size non-EOM
+  packets and fill the gap at the end of the ring with no-op SQL batches
+  when needed.
 * TLS: add optional `SecurityContext` and `hostNameInCertificate` on connect,
   pool, and connection strings (`HostNameInCertificate`).
-* Tests: two live containers in `docker-compose.live.yml` — optional TLS on
-  **14334** (`mssql-dart-live`) and `forceencryption=1` on **14335**
-  (`mssql-dart-live-force-tls`). Force-TLS stress hard-wires 14335; one
-  `dart test test/live` run covers both.
+* `docker-compose.live.yml` runs two containers. `mssql-dart-live` accepts
+  optional TLS on 14334. `mssql-dart-live-force-tls` sets `forceencryption=1`
+  on 14335, the fixed port for the forced-TLS stress tests in this release.
+  One `dart test test/live` run covers both.
 * Tests: move SQL Server integration coverage to opt-in `test/live`, add
   environment-backed configuration, driver-based readiness checks, disposable
   databases, Docker Compose setup, and CI live-test configuration.
@@ -310,44 +303,50 @@ Reimplement TLS + live tests
 
 ## 0.2.0
 
-LAN / on-prem hardening wave: cancel, NTLM, timeouts, pool health, named
-instances, session reset, connection strings, bulk insert, and TVP.
-
-* Fix TDS buffer data corruption when multi-byte reads straddle packet boundaries
-  (carry unread remainder into the next packet — upstream PR #3).
+* Fixed data corruption when a multi-byte read crosses a TDS packet
+  boundary. The buffer carries unread bytes into the next packet
+  (upstream PR #3).
 * Protocol offline unit coverage (buffer, PreLogin, Login7, tokens, types, RPC,
   Attention, FedAuth mock) inspired by microsoft/go-mssqldb / Tedious / ms-tds.
-* `TdsBuffer.sendAttention` / `MssqlConnection.cancel` with `drainUntilAttentionAck`;
-  live cancel suites (plain + TLS + pool / multi / RPC).
-* NTLM Type 1–3 (NTLMv2, MIC, KEY_EXCH, TLS channel bindings); `connectNtlm`;
-  pool `ntlm` / `ntlmDomain`.
-* Pool Azure AD: `azureAd` / `azureAdAuth` (FedAuth; takes precedence over NTLM/SQL).
-* LAN timeouts: login covers full handshake; `queryTimeout` / per-call Attention;
-  expose `appName` + `packetSize`.
-* Pool health: dead-socket detection; `validateOnAcquire` (default true).
-* Named instances: `HOST\INSTANCE` parse, SQL Browser UDP 1434, PRELOGIN INSTOPT.
-* Session DB tracking (`database` / `initialDatabase` / `resetDatabase`);
-  TDS RESETCONNECTION via `resetSession`; pool `resetOnRelease` (default true).
-* Connection strings: ADO.NET + `sqlserver://` (`connectFromString`,
-  `MssqlPoolConfig.fromConnectionString`).
-* Bulk insert (`bulkInsert` BCP) and TVP (`MssqlTvp` type 0xF3).
-* README LAN / on-prem cookbook; CI unit job before Docker integration.
+* Added `TdsBuffer.sendAttention` and `MssqlConnection.cancel` with
+  `drainUntilAttentionAck`. Live tests cover cancellation over cleartext
+  and TLS, pooled connections, multiple results, and RPCs.
+* Added NTLM Type 1 through 3 messages with NTLMv2, MIC, KEY_EXCH, and TLS
+  channel bindings. Use `connectNtlm` or the pool's `ntlm` and `ntlmDomain`.
+* Added Azure AD FedAuth to pools through `azureAd` and `azureAdAuth`. It takes
+  precedence over NTLM and SQL authentication.
+* Login timeouts cover the full handshake. Added `queryTimeout`, per-call
+  Attention, `appName`, and `packetSize`.
+* Pools detect dead sockets with `validateOnAcquire` (on by default).
+* Named instances support `HOST\INSTANCE`, SQL Browser on UDP port 1434,
+  and PRELOGIN INSTOPT.
+* Added `database`, `initialDatabase`, and `resetDatabase` to track session
+  database changes. `resetSession` uses TDS RESETCONNECTION. Pools enable
+  `resetOnRelease` by default.
+* Added ADO.NET and `sqlserver://` connection strings through
+  `connectFromString` and `MssqlPoolConfig.fromConnectionString`.
+* Added BCP bulk inserts (`bulkInsert`) and table-valued parameters
+  (`MssqlTvp`, type 0xF3).
+* Added LAN and on-premises examples to the README. CI now runs unit tests
+  before Docker integration tests.
 
 ## 0.1.1
 
-* Remove hardcoded credentials from example and benchmark tool — all connection details now read from environment variables.
+* The example and benchmark now read all connection details from environment
+  variables. Removed hardcoded credentials.
 * Wrap connection and pool usage in `try/finally` to guarantee `close()` on error.
 
 ## 0.1.0
 
 * Initial release.
-* Pure-Dart TDS 7.4 driver — no native extensions, no FFI.
+* Pure-Dart TDS 7.4 driver without native extensions or FFI.
 * `MssqlConnection` with SQL Server and Azure AD authentication (bearer token, ROPC, client credentials).
 * `MssqlPool` with configurable min/max, idle reaping, and acquire timeouts.
 * Full read support for all common SQL Server types including `sql_variant`.
 * Named-parameter queries using `sp_executesql` (`@name` syntax).
 * Streaming large result sets with `queryStream`.
 * Multiple result sets via `queryMultiple`.
-* Transaction support — callback form (auto commit/rollback) and manual `begin`/`commit`/`rollback`.
+* Transactions with automatic commit or rollback in a callback, or manual
+  `begin`, `commit`, and `rollback`.
 * TLS encryption with optional self-signed certificate trust.
 * `MssqlException` with `errorCode`, `severity`, and `precedingErrors` for multi-error batches.

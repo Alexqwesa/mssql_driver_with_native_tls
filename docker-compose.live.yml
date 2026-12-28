@@ -1,5 +1,5 @@
 services:
-  # Optional TLS / cleartext — most of test/live (encrypt:false suites).
+  # Most live tests use this endpoint, which accepts cleartext and TLS.
   sqlserver:
     build:
       context: .
@@ -13,11 +13,11 @@ services:
       MSSQL_PID: Developer
       MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:-Strong_test_password_123!}"
     ports:
-      # 14334 — avoid clashing with local 1433 / CI 14333
+      # Port 14334 avoids conflicts with local SQL Server (1433) and CI (14333).
       - "14334:1433"
 
-  # Full-session TLS (forceencryption=1) — tls_force_encrypt_stress_test only.
-  # Runs beside sqlserver so both suites can run without swapping configs.
+  # Run the forced-TLS stress suite (forceencryption=1) beside sqlserver
+  # so both suites can run without switching configurations.
   sqlserver-force-tls:
     image: mssql-dart-live:local
     build:

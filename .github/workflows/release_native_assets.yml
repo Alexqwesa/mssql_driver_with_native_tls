@@ -1,9 +1,9 @@
-# Manual release asset preparation: build native helpers, commit SHA-256 pins,
-# push the vX.Y.Z tag, upload + attest those same binaries, then start Publish
-# for tests + pub.dev (Environment approval).
+# Build the TLS helpers, commit their SHA-256 pins, and push the vX.Y.Z tag.
+# Upload and attest the same binaries before starting Publish. Publication
+# to pub.dev requires passing tests and environment approval.
 #
-# This file must also exist on the default branch (main) so `gh workflow run`
-# / the Actions UI can find it. Always start the run from your release branch:
+# Keep this file on the default branch (main) so the Actions UI and
+# `gh workflow run` can find it. Select the release branch when starting a run.
 #   gh workflow run release_native_assets.yml --ref mssql_driver_with_native_tls
 #   Actions → Release native assets → Run workflow → "Use workflow from" → branch
 name: Release native assets
@@ -161,8 +161,7 @@ jobs:
 
       - name: Trigger Publish on the new tag
         run: |
-          # Tag pushes authenticated as GITHUB_TOKEN do not start other
-          # workflows; dispatch Publish explicitly on the tag ref after the
-          # Release assets exist.
+          # Tag pushes with GITHUB_TOKEN don't start other workflows.
+          # Start Publish on the tag once the release assets are available.
           gh workflow run publish.yml --ref "$TAG"
           echo "Started Publish for $TAG"

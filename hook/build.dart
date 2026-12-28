@@ -126,8 +126,8 @@ Future<File> _resolveLibrary({
         );
   if (!forceDownload && packageLocal != null && await packageLocal.exists()) {
     output.dependencies.add(packageLocal.uri);
-    // Dev/CI local builds skip the release pin so iteration is not blocked.
-    // Downloaded helpers always require an in-repo pin.
+    // Local development and CI builds can differ from the release binary.
+    // Only downloaded helpers must match the package's release pin.
     return packageLocal;
   }
 

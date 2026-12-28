@@ -11,13 +11,13 @@ void main() async {
 
   final reader = ChunkedStreamReader<int>(socket);
 
-  // Helper to read exactly n raw bytes
+  // Read exactly n raw bytes.
   Future<Uint8List> readRaw(int n) async {
     final chunk = await reader.readChunk(n);
     return Uint8List.fromList(chunk);
   }
 
-  // Helper to read one TDS packet: returns (type, body)
+  // Return the next TDS packet as (type, body).
   Future<(int, Uint8List)> readPacket() async {
     final hdr = await readRaw(8);
     final type = hdr[0];
@@ -27,7 +27,7 @@ void main() async {
     return (type, body);
   }
 
-  // Helper to send one TDS packet
+  // Send one TDS packet.
   void sendPacket(int type, List<int> body) {
     final size = 8 + body.length;
     final pkt = Uint8List(size);
@@ -41,7 +41,7 @@ void main() async {
     print('   → packet type=$type size=$size');
   }
 
-  // ── PRELOGIN ──────────────────────────────────────────────────────────────
+  // PRELOGIN
   // Fields: VERSION(0) ENCRYPTION(1) INSTOPT(2) THREADID(3) MARS(4) TRACEID(5)
   // Header: 6 fields × 5 bytes + 1 terminator = 31 bytes
   // Values start at offset 31:
@@ -99,7 +99,7 @@ void main() async {
   }
   print('   Server encryption byte: $encByte');
 
-  // ── LOGIN7 ────────────────────────────────────────────────────────────────
+  // LOGIN7
   print('4. Sending LOGIN7...');
   final login7 = _buildLogin7('127.0.0.1', 'sa', 'Knex_Test1!', 'master');
   sendPacket(packLogin7, login7);
@@ -144,7 +144,7 @@ void main() async {
             '     ${tok == 0xAA ? "ERROR" : "INFO"} #$number class=$cls state=$state msg="$msg"');
         pos += len;
       } else {
-        // Unknown token — can't parse, stop
+        // Stop at an unknown token because its length is unknown.
         print('     (unknown token, stopping parse)');
         break outer;
       }

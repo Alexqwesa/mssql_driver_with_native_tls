@@ -89,7 +89,7 @@ class MssqlTvp {
     _writeBVarChar(buf, schema);
     _writeBVarChar(buf, name);
 
-    // TVP_COLMETADATA — count + columns (no 0x81 token).
+    // TVP_COLMETADATA starts with the count and columns, without a 0x81 token.
     buf.writeUint16LE(columns.length);
     for (final col in columns) {
       buf.writeUint32LE(0); // userType

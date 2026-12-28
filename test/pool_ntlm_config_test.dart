@@ -1,9 +1,9 @@
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-// Offline pool config coverage for NTLM / SSPI open path selection.
-// Live domain NTLM still needs AD; this verifies config wiring only.
-// Provenance: mirrors node-mssql pool auth options / go-mssqldb Windows auth.
+// Checks NTLM / SSPI pool configuration offline. A domain login requires
+// Active Directory. These cases follow the node-mssql pool options and
+// go-mssqldb Windows authentication.
 
 void main() {
   group('MssqlPoolConfig NTLM', () {

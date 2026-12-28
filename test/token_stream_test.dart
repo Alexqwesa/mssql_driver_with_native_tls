@@ -44,7 +44,7 @@ Uint8List _errorToken({
 }
 
 Uint8List _infoToken(String message) {
-  // Same shape as ERROR but tokenInfo — skipped by query/login parsers.
+  // INFO uses the ERROR layout with tokenInfo. Login and query parsers skip it.
   final msg = ucs2(message);
   final payload = BytesBuilder(copy: false);
   writeUint32LE(payload, 0);
@@ -175,7 +175,7 @@ Uint8List _colMetaNullableInts(int count) {
   return Uint8List.fromList(out.toBytes());
 }
 
-/// 9-col NBCROW: null,1,null,2,null,3,null,4,null — spans bitmap byte boundary.
+/// The 9-column NBCROW (null,1,null,2,null,3,null,4,null) needs two bitmap bytes.
 Uint8List _nbcRowNineColBoundary() {
   final out = BytesBuilder(copy: false);
   out.addByte(tokenNbcRow);
@@ -234,7 +234,7 @@ Uint8List _envChangeCommitTran() {
 }
 
 Uint8List _orderToken() {
-  // One column ordinal (1) — skipped by parser.
+  // The parser skips the single column ordinal (1).
   final data = [0x01, 0x00];
   final out = BytesBuilder(copy: false);
   out.addByte(tokenOrder);
@@ -318,7 +318,7 @@ Uint8List _rowLegacyLob(List<int> data, {bool isNull = false}) {
   return Uint8List.fromList(out.toBytes());
 }
 
-/// ENVCHANGE type 20 (routing) — binary payload, not B_VARCHAR strings.
+/// ENVCHANGE type 20 (routing) uses a binary payload instead of B_VARCHAR strings.
 Uint8List _envChangeRouting({
   String server = 'x',
   int port = 1433,
@@ -342,7 +342,7 @@ Uint8List _envChangeRouting({
   return Uint8List.fromList(out.toBytes());
 }
 
-/// ENVCHANGE type 7 (SQL collation) — 5-byte binary new/old values.
+/// ENVCHANGE type 7 (SQL collation) carries 5-byte binary old and new values.
 Uint8List _envChangeSqlCollation() {
   final payload = BytesBuilder(copy: false);
   payload.addByte(envSqlCollation);
@@ -369,8 +369,8 @@ Future<_Fed> _openWithBody(
   return (buf: TdsBuffer(pair.client, limits: limits), pair: pair);
 }
 
-/// Sends one final reply packet then closes the peer, so truncated parses fail
-/// rather than waiting for another packet indefinitely.
+/// Close the peer after the final reply so a truncated response fails
+/// without waiting indefinitely for another packet.
 Future<_Fed> _openClosedWithBody(List<int> body) async {
   final pair = await TdsSocketPair.open();
   await tdsSend(pair.server, tdsPacket(type: packReply, body: body));
@@ -387,7 +387,7 @@ Future<void> _expectPromptRejection(Future<Object?> parse) async {
   } catch (_) {}
 }
 
-/// Multi-packet reply (EOM only on last) — PR #3 / go-mssqldb multi-packet reads.
+/// Only the last reply packet sets EOM (PR #3, go-mssqldb multi-packet reads).
 Future<_Fed> _openWithPackets(List<List<int>> bodies) async {
   final pair = await TdsSocketPair.open();
   for (var i = 0; i < bodies.length; i++) {
@@ -706,7 +706,7 @@ void main() {
       );
     });
 
-    // Tedious order-token-parser — must not desync stream
+    // Skipping ORDER must preserve token alignment (Tedious order-token-parser).
     test('ORDER token is skipped between COLMETADATA and ROW', () async {
       final body = [
         ..._colMetaInt('n'),
@@ -764,8 +764,8 @@ void main() {
       final fed = await _openWithBody(body);
       addTearDown(fed.pair.close);
 
-      // Drive login-style loop isn't right — use processAllQueryResponses which
-      // still parses ENVCHANGE. No COLMETADATA → empty results.
+      // processAllQueryResponses handles ENVCHANGE even without COLMETADATA.
+      // In that case the result list stays empty.
       final sets = await TokenStream(fed.buf).processAllQueryResponses();
       expect(sets, isEmpty);
       // After commit, descriptor cleared.
@@ -840,7 +840,7 @@ void main() {
       expect(result.rows, isEmpty);
     });
 
-    // TokenStream.streamQueryResponse — streaming analogue of Tedious row events
+    // TokenStream.streamQueryResponse corresponds to Tedious row events.
     test('streamQueryResponse yields rows then completes', () async {
       final body = [
         ..._colMetaInt('n'),
@@ -898,7 +898,7 @@ void main() {
       expect(result.rowsAffected, equals(1));
     });
 
-    // ms-tds §2.2.7.16 RETURNSTATUS — 4-byte status, skipped in query path
+    // The query path skips the 4-byte RETURNSTATUS (ms-tds §2.2.7.16).
     test('RETURNSTATUS is skipped before DONE', () async {
       final out = BytesBuilder(copy: false);
       out.addByte(tokenReturnStatus);
@@ -967,7 +967,7 @@ void main() {
       );
     });
 
-    // ms-tds §2.2.7.7 DONE_IN_PROC — same layout as DONE inside RPC
+    // DONE_IN_PROC has the DONE layout inside an RPC (ms-tds §2.2.7.7).
     test('DONE_IN_PROC ends result set like DONE', () async {
       final out = BytesBuilder(copy: false);
       out.addByte(tokenDoneInProc);
@@ -1178,7 +1178,7 @@ void main() {
       expect(result.rows.single, equals([payload]));
     });
 
-    // ms-tds §2.2.7.6 DONE doneAttn — Attention acknowledgement (no result set)
+    // DONE doneAttn acknowledges Attention without a result set (ms-tds §2.2.7.6).
     test('DONE with doneFlagAttn yields empty QueryResult', () async {
       final body = [..._doneToken(flags: doneFlagAttn)];
       final fed = await _openWithBody(body);
@@ -1208,7 +1208,7 @@ void main() {
     test('ROW INT4 value straddling packets stays synced (PR #3)', () async {
       final meta = _colMetaInt('n');
       final done = _doneToken(flags: doneFlagCount, rowCount: 1);
-      // 42 = 0x2A little-endian — split after 2 value bytes
+      // Split the little-endian value 42 (0x2A) after two bytes.
       final fed = await _openWithPackets([
         [...meta, tokenRow, 0x2A, 0x00],
         [0x00, 0x00, ...done],
@@ -1224,7 +1224,7 @@ void main() {
       final meta = _colMetaNVarChar('s');
       final text = ucs2('hi');
       final done = _doneToken(flags: doneFlagCount, rowCount: 1);
-      // length 4 LE = 0x04 0x00 — send only first length byte in pkt1
+      // Length 4 is 0x04 0x00 in LE. Send only the first byte in packet 1.
       final fed = await _openWithPackets([
         [...meta, tokenRow, 0x04],
         [0x00, ...text, ...done],

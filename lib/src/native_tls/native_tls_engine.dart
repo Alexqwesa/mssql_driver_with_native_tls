@@ -47,7 +47,7 @@ abstract interface class NativeTlsDriver {
   void dispose();
 }
 
-/// Minimal FFI owner for one OpenSSL memory-BIO TLS session.
+/// Manages one OpenSSL memory-BIO TLS session through FFI.
 final class NativeTlsEngine implements Finalizable, NativeTlsDriver {
   static final _empty = Uint8List(0);
   static final _finalizer = NativeFinalizer(

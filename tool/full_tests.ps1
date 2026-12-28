@@ -78,8 +78,8 @@ try {
     Push-Location $root
     Write-Host 'Building native TLS library and running C++ tests...'
     & (Join-Path $PSScriptRoot 'build_native.ps1')
-    # Keep the offline phase honest: test/live is run below once per SQL Server
-    # edition, rather than being invoked here only to report skipped tests.
+    # Run test/live once per SQL Server version below. Exclude it here
+    # so the offline report doesn't list skipped live tests.
     Write-Host 'Running offline Dart tests...'
     $offlineTests = Get-ChildItem (Join-Path $root 'test') -File -Filter '*.dart' |
         ForEach-Object { $_.FullName }

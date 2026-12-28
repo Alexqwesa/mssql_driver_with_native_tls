@@ -136,8 +136,8 @@ int main() {
   SSL_CTX* server_context = make_server_context();
   SSL* server = make_server(server_context);
 
-  // Complete a full in-memory TLS handshake, exercising the same BIO pumping
-  // used by the Dart TDS PRELOGIN bridge.
+  // Run an in-memory TLS handshake using the same BIO loop as the Dart
+  // TDS PRELOGIN bridge.
   assert(complete_handshake(client, server));
   assert(SSL_is_init_finished(server));
 
@@ -173,8 +173,8 @@ int main() {
   SSL_free(server);
   SSL_CTX_free(server_context);
 
-  // A caller-provided PEM root continues to use OpenSSL chain + hostname
-  // validation on every platform, including Apple.
+  // With an explicit PEM root, OpenSSL checks the chain and hostname
+  // on every platform, including Apple.
   const std::filesystem::path ca_path =
       std::filesystem::temp_directory_path() / "mssql_tls_test_ca.pem";
   server_context = make_server_context(ca_path.string().c_str());

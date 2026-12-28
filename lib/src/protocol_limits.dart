@@ -2,9 +2,9 @@ import 'exception.dart';
 
 /// Configurable safety limits for server-controlled TDS response sizes.
 ///
-/// The default constructor uses conservative in-process allocation limits. Use
-/// [unlimited] to preserve old behaviour or [sqlServerMaximums] to allow SQL
-/// Server documented maximum values while still rejecting impossible sizes.
+/// The defaults limit memory use when decoding responses. Choose
+/// [sqlServerMaximums] for SQL Server's documented limits or [unlimited]
+/// for compatibility with older versions that imposed no size limits.
 class MssqlProtocolLimits {
   static const int mebibyte = 1024 * 1024;
 
@@ -59,10 +59,10 @@ class MssqlProtocolLimits {
   /// Compatibility profile: no configured protocol size limits.
   static const unlimited = MssqlProtocolLimits._unlimited();
 
-  /// SQL Server documented maximum value/column sizes.
+  /// SQL Server's documented limits for values and column counts.
   ///
-  /// This profile is a specification ceiling, not a memory-safe application
-  /// default: a single allowed value can still be up to about 2 GiB.
+  /// A single value can take up to about 2 GiB. Use lower limits if your
+  /// application can't allocate that much memory.
   static const sqlServerMaximums = MssqlProtocolLimits(
     maximumTokenBytes: sqlServerMaximumLongValueBytes,
     maximumValueBytes: sqlServerMaximumLongValueBytes,

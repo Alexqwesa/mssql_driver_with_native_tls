@@ -76,8 +76,8 @@ void main() {
       expect(readUint32LE(body, 8), equals(defaultPacketSize));
       expect(body[24], equals(fUseDB | fSetLang)); // OptionFlags1
       expect(body[25], equals(fODBC)); // OptionFlags2 (SQL auth)
-      expect(body[26], equals(0)); // TypeFlags — no ReadOnlyIntent
-      expect(body[27], equals(0)); // OptionFlags3 — no feature ext
+      expect(body[26], equals(0)); // TypeFlags (ReadOnlyIntent off)
+      expect(body[27], equals(0)); // OptionFlags3 (no feature extension)
       expect(readUint32LE(body, 32), equals(0x0409)); // ClientLCID en-US
     });
 
@@ -109,7 +109,7 @@ void main() {
       expect(_ucs2At(body, dbOff, dbLen), equals(database));
     });
 
-    // ms-tds §2.2.6.3 / go-mssqldb manglePassword — not plaintext UCS-2
+    // Check password obfuscation per ms-tds §2.2.6.3 and go-mssqldb manglePassword.
     test('password is obfuscated, not plaintext UCS-2', () {
       final passOff = readUint16LE(body, 44);
       final passLen = readUint16LE(body, 46);

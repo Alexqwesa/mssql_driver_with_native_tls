@@ -6,13 +6,13 @@ import 'package:test/test.dart';
 import 'live_test_config.dart';
 import 'live_test_gate.dart';
 
-/// Deeper pooled session-isolation coverage.
+/// Checks which session settings and resources reach the next pool borrower.
 ///
 /// `session_db_live_test.dart` covers database switches, `#temp` tables,
-/// isolation level, and the common SET options. These cases cover the session
-/// state that survives `COMMIT` and is only cleared by TDS RESETCONNECTION:
-/// locks, `ROWCOUNT`, the full `@@OPTIONS` bitmap, stacked impersonation,
-/// session application locks, cursors, and prepared handles.
+/// isolation levels, and common SET options. These tests check how
+/// RESETCONNECTION handles locks, `ROWCOUNT`, the full `@@OPTIONS` bitmap,
+/// stacked impersonation, session application locks, cursors, and prepared
+/// handles. Some of that state survives `COMMIT`.
 final _config = liveTestConfig;
 
 const _borrower = 'mssql_dart_iso_borrower';

@@ -1,8 +1,5 @@
 # Test suite overview
 
-The suite is organized by the behavior being verified, not only by source
-file. Tests fall into three execution tiers:
-
 | Tier | Location | Requires |
 | --- | --- | --- |
 | Dart protocol and API tests | `test/*_test.dart` | Dart SDK only |
@@ -11,14 +8,12 @@ file. Tests fall into three execution tiers:
 
 ## Dart protocol and API tests
 
-Run all tests that do not require SQL Server:
+To run the Dart tests without SQL Server, select only the top-level test files.
 
 ```powershell
 $files = Get-ChildItem test -File -Filter '*_test.dart'
 dart test $files.FullName
 ```
-
-The offline tests cover these categories:
 
 | Category | Main test files | Coverage |
 | --- | --- | --- |
@@ -34,15 +29,14 @@ The offline tests cover these categories:
 | Network fault injection | `fault_injection_test.dart`, `helpers/scripted_tds_server.dart` | Drop or stall during login, row streaming, Bulk Load, Attention, and COMMIT; bounded failure, closed connection, no replay |
 | Protocol fuzzing | `protocol_fuzz_test.dart`, `connection_fuzz_test.dart` | Seeded fragmentation, hostile packet headers, truncation, allocation limits, PLP chunking, a full type-byte sweep, adversarial token bodies, and the same classes of input through a real connection |
 
-Both fuzz files use the seed `0x4D535351`. Set `MSSQL_FUZZ_SEED` to replay a
-different one; seeds that expose a defect belong in the corpus list inside
+Both fuzz tests default to seed `0x4D535351`. Set `MSSQL_FUZZ_SEED` to replay
+another seed. If it reveals a bug, add it to the corpus in
 `protocol_fuzz_test.dart`.
 
-## Live SQL Server categories
+## Live SQL Server tests
 
-Set `MSSQL_LIVE_TESTS=1` before running anything under `test/live`. The normal
-Docker endpoint permits cleartext or negotiated TLS; the force-encryption
-endpoint rejects cleartext.
+Set `MSSQL_LIVE_TESTS=1` to run `test/live`. The default Docker endpoint
+accepts cleartext or negotiated TLS. The second endpoint requires TLS.
 
 | Category | Main test files | Coverage |
 | --- | --- | --- |
@@ -64,7 +58,7 @@ endpoint rejects cleartext.
 | HA options | `ha_live_test.dart` | Read-only intent and initial failover partner against standalone SQL Server |
 | API examples | `readme_api_test.dart`, `connection_string_live_test.dart` | Public examples and connection-string behavior remain executable |
 
-Run the normal live suite:
+Run the live suite against the two local containers with these settings.
 
 ```powershell
 $env:MSSQL_LIVE_TESTS = '1'
@@ -76,16 +70,15 @@ $env:MSSQL_PASSWORD = 'Strong_test_password_123!'
 dart test test/live --concurrency=1
 ```
 
-Bulk scale tests use 10,000 rows by default. Set
-`MSSQL_BULK_STRESS_ROWS=100000` for the heavier TCP and TLS run without adding
-permanently skipped stress tests.
+Bulk tests use 10,000 rows by default. Set `MSSQL_BULK_STRESS_ROWS=100000`
+to increase the load over both TCP and TLS.
 
-`MSSQL_SOAK=1` runs the mixed pooled load in
-`sustained_load_live_test.dart` for `MSSQL_SOAK_MINUTES` (default 60). Without
-that variable the same file runs a short bounded mix as part of the live suite.
+By default, `sustained_load_live_test.dart` runs a short mix of operations
+on pooled connections. Set `MSSQL_SOAK=1` to run that workload for
+`MSSQL_SOAK_MINUTES` minutes (default 60).
 
-Run native, offline, and live tests against SQL Server 2017, 2019, 2022, and
-2025 with:
+On Windows, the full test script runs native and offline tests, then the live
+suite against SQL Server 2017, 2019, 2022, and 2025.
 
 ```powershell
 .\tool\full_tests.ps1
@@ -93,26 +86,26 @@ Run native, offline, and live tests against SQL Server 2017, 2019, 2022, and
 
 ## Certificate fixtures
 
-`docker/live/certs/` contains a test-only private CA and a CA-signed server
-certificate for `localhost`. The private server key is intentionally committed
-for deterministic local and CI testing. It must never be used outside the
-Docker test servers. `tls_certificate_live_test.dart` verifies both a PEM file
-and an OpenSSL hashed certificate directory.
+`docker/live/certs/` contains a private test CA and a certificate it signed
+for `localhost`. The repository includes the server key so local and CI tests
+can use the same fixture. Never use this key outside the Docker test servers.
+`tls_certificate_live_test.dart` checks both a PEM file and an OpenSSL hashed
+certificate directory.
 
-Changing the certificate or Docker image setup requires incrementing
+When you change the certificate or Docker image setup, increment
 `MSSQL_LIVE_REVISION` in `docker/live/Dockerfile` and the matching
 `matrixImageRevision` in `tool/full_tests.ps1`.
 
 ## External infrastructure coverage
 
-The standard Docker matrix cannot provide these environments:
+These tests need infrastructure outside the standard Docker matrix.
 
-- domain-joined SQL Server for real NTLM authentication;
-- Azure SQL with a real bearer token and public certificate;
-- SQL Browser backed by a real named instance;
-- an Always On availability group with routing and multisubnet failover;
-- Android device/emulator runtime TLS against SQL Server;
-- SQL Server 2012 through 2016, for which Microsoft provides no Linux images.
+- NTLM authentication against a domain-joined SQL Server
+- Azure SQL with a real bearer token and public certificate
+- SQL Browser with a real named instance
+- An Always On availability group with routing and multisubnet failover
+- TLS connections to SQL Server from an Android device or emulator
+- SQL Server 2012 through 2016, which have no official Linux images
 
-Their protocol encoders and mock handshakes are tested offline, but release
-claims must distinguish that coverage from a real infrastructure test.
+Offline tests cover protocol encoders and mock handshakes. In release notes,
+identify which environments you actually tested.

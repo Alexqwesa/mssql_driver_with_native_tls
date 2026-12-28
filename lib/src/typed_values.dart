@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 
-/// SQL `uniqueidentifier` parameter / value helper.
+/// SQL `uniqueidentifier` parameter.
 ///
-/// Wire format uses SQL Server mixed-endian GUID bytes (go-mssqldb
-/// `UniqueIdentifier.Value`). Decode already returns the canonical
+/// SQL Server uses mixed-endian GUID bytes on the wire (go-mssqldb
+/// `UniqueIdentifier.Value`). Reads return the canonical
 /// `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` string.
 class MssqlGuid {
   /// Canonical GUID string (with or without braces / dashes).
@@ -43,10 +43,11 @@ class MssqlGuid {
   String toString() => value;
 }
 
-/// SQL `money` value / parameter (8-byte, 4 decimal places).
+/// SQL `money` value or parameter (8 bytes, 4 decimal places).
 ///
-/// Prefer this over bare [double] when the column / SP param is `money`.
-/// Reads decode to [MssqlMoney] with an exact [scaled] integer (not `double`).
+/// Use this for `money` columns and stored procedure parameters. Reads return
+/// [MssqlMoney] with an exact [scaled] integer. Converting to [double] can
+/// lose precision.
 class MssqlMoney {
   /// Integer cents×100 (`value * 10000`).
   final int scaled;
@@ -96,18 +97,17 @@ class MssqlSmallMoney {
   String toString() => value.toString();
 }
 
-/// SQL `datetimeoffset` parameter — preserves timezone offset on write.
+/// SQL `datetimeoffset` parameter that preserves the time zone offset on write.
 ///
-/// On read, the driver returns a UTC [DateTime] (offset is stripped after
-/// decode). Use this wrapper when writing so the offset is sent.
+/// The driver takes the instant from [value.toUtc]() and defaults to
+/// [DateTime.timeZoneOffset] for the offset field. Set [offset] to send a
+/// different offset without changing the instant, for example in tests.
 ///
-/// [offset] overrides [DateTime.timeZoneOffset] when the host timezone cannot
-/// express the desired zone (common in tests). The instant is always taken
-/// from [value.toUtc](); [offset] is only the wire offset field.
+/// On read, the driver strips the offset and returns a UTC [DateTime].
 class MssqlDateTimeOffset {
   final DateTime value;
 
-  /// Scale 0–7 (default 7).
+  /// Fractional second scale from 0 to 7 (default 7).
   final int scale;
 
   /// Optional wire offset; defaults to [value.timeZoneOffset].
@@ -121,11 +121,11 @@ class MssqlDateTimeOffset {
   String toString() => value.toIso8601String();
 }
 
-/// SQL `decimal(p,s)` / `numeric(p,s)` value / parameter binder.
+/// SQL `decimal(p,s)` or `numeric(p,s)` value or parameter.
 ///
-/// Prefer this over [double] when the column requires exact scale (prices,
-/// quantities). Column reads decode to [MssqlDecimal] (not [double]); use
-/// [toDouble] only when an approximate IEEE value is acceptable.
+/// Use [MssqlDecimal] for prices, quantities, and other values that need an
+/// exact scale. Reads return [MssqlDecimal]. Call [toDouble] only if an
+/// approximate IEEE [double] is acceptable.
 ///
 /// ```dart
 /// await conn.query('SELECT @d', {
@@ -137,13 +137,13 @@ class MssqlDecimal {
   /// Signed unscaled integer (`value * 10^scale`).
   final BigInt unscaled;
 
-  /// Total significant digits (1–38).
+  /// Total significant digits, from 1 to 38.
   final int precision;
 
-  /// Digits after the decimal point (0–[precision]).
+  /// Digits after the decimal point, from 0 to [precision].
   final int scale;
 
-  /// When true, declare/encode as `numeric` (`typeNumericN`); else `decimal`.
+  /// If true, use `numeric` (`typeNumericN`). Otherwise use `decimal`.
   final bool asNumeric;
 
   MssqlDecimal._({
@@ -295,7 +295,7 @@ class MssqlDecimal {
   String get sqlDecl =>
       '${asNumeric ? 'numeric' : 'decimal'}($precision,$scale)';
 
-  /// Approximate IEEE value — may lose precision for large [precision].
+  /// Approximate IEEE value. A large [precision] can cause rounding.
   double toDouble() {
     final sign = unscaled < BigInt.zero ? -1.0 : 1.0;
     final abs = unscaled.abs();
@@ -327,14 +327,13 @@ class MssqlDecimal {
   }
 }
 
-/// SQL `varchar` parameter (8-bit / collation bytes) — not `nvarchar`.
+/// SQL `varchar` parameter encoded as Latin-1.
 ///
-/// Bare [String] params are sent as `nvarchar`. Use this when the column or
-/// SP parameter is `varchar` / `char` so the server avoids implicit conversions
-/// (go-mssqldb `mssql.VarChar`).
+/// The driver sends a plain [String] as `nvarchar`. For a `varchar` or `char`
+/// column or stored procedure parameter, use this type to avoid an implicit
+/// conversion (go-mssqldb `mssql.VarChar`).
 ///
-/// Values are encoded as Latin-1 (`0x00`–`0xFF` code units). Non-Latin-1
-/// characters throw [ArgumentError].
+/// Code units outside the Latin-1 range (`0x00` to `0xFF`) throw [ArgumentError].
 class MssqlVarchar {
   final String value;
 
@@ -368,10 +367,9 @@ class MssqlVarchar {
   String toString() => value;
 }
 
-/// SQL `date` parameter (date-only, no time) — go-mssqldb / civil.Date.
+/// SQL `date` parameter without a time component (go-mssqldb / civil.Date).
 ///
-/// Prefer this over bare [DateTime] when the column is `date` (bare [DateTime]
-/// is sent as `datetime2`).
+/// Use this for `date` columns. A plain [DateTime] maps to `datetime2`.
 class MssqlDate {
   final int year;
   final int month;
@@ -405,7 +403,7 @@ class MssqlDate {
       '${day.toString().padLeft(2, '0')}';
 }
 
-/// SQL `time` parameter (time-of-day, no date) — go-mssqldb / civil.Time.
+/// SQL `time` parameter without a date component (go-mssqldb / civil.Time).
 ///
 /// Prefer this over bare [DateTime] when the column is `time`.
 class MssqlTime {
@@ -413,10 +411,10 @@ class MssqlTime {
   final int minute;
   final int second;
 
-  /// Fractional seconds as microseconds (0–999999); truncated to [scale].
+  /// Fractional seconds in microseconds (0 to 999999), truncated to [scale].
   final int microsecond;
 
-  /// Scale 0–7 (default 7).
+  /// Fractional second scale from 0 to 7 (default 7).
   final int scale;
 
   MssqlTime({
@@ -484,8 +482,8 @@ class MssqlTime {
 
 /// SQL legacy `datetime` parameter (go-mssqldb `DateTime1`).
 ///
-/// Bare [DateTime] is sent as `datetime2`. Use this for columns typed
-/// `datetime` (precision ~3.33ms, range 1753–9999).
+/// Use this for `datetime` columns (about 3.33 ms precision, years 1753 to
+/// 9999). A plain [DateTime] maps to `datetime2`.
 class MssqlDateTime {
   final DateTime value;
 
@@ -589,11 +587,11 @@ class MssqlSmallDateTime {
   String toString() => value.toIso8601String();
 }
 
-/// SQL `xml` parameter (UCS-2 PLP, typeXml) — not `nvarchar`.
+/// SQL `xml` parameter encoded as UCS-2 PLP (typeXml).
 ///
-/// Bare [String] params are sent as `nvarchar`. Use this when the column or
-/// SP parameter is `xml` so the server avoids implicit conversion (ms-tds
-/// XMLTYPE; go-mssqldb `typeXml` with `SchemaPresent=0`).
+/// A plain [String] maps to `nvarchar`. Use this type for `xml` columns and
+/// stored procedure parameters to avoid an implicit conversion (ms-tds
+/// XMLTYPE, go-mssqldb `typeXml` with `SchemaPresent=0`).
 class MssqlXml {
   final String value;
 
@@ -605,11 +603,11 @@ class MssqlXml {
   String toString() => value;
 }
 
-/// SQL `varbinary(n)` / `varbinary(max)` parameter binder.
+/// SQL `varbinary(n)` or `varbinary(max)` parameter.
 ///
-/// Bare [List<int>] is always sent as `varbinary(max)` (PLP). Use this when
-/// the column is `varbinary(n)` / `binary(n)` so MaxLength matches the schema
-/// (go-mssqldb sizes `[]byte` to `len(val)`; LAN plan quality).
+/// The driver sends a plain [List<int>] as `varbinary(max)` (PLP). Set the
+/// length to match the MaxLength of a `varbinary(n)` or `binary(n)` column.
+/// For comparison, go-mssqldb sizes `[]byte` to `len(val)`.
 ///
 /// ```dart
 /// await conn.query('SELECT @b', {
@@ -623,7 +621,7 @@ class MssqlVarbinary {
   /// Force `varbinary(max)` / PLP (also used automatically when length > 8000).
   final bool max;
 
-  /// Declared / TYPE_INFO MaxLength when not [max] (1–8000).
+  /// TYPE_INFO MaxLength in bytes (1 to 8000) when [max] is false.
   ///
   /// Defaults to `max(value.length, 1)` so empty payloads still declare
   /// `varbinary(1)` with a zero-length value (USHORTLEN).
@@ -638,7 +636,7 @@ class MssqlVarbinary {
     return value.length > 8000;
   }
 
-  /// USHORT MaxLength for non-max payloads (1–8000).
+  /// USHORT MaxLength for non-max payloads (1 to 8000 bytes).
   int get wireMaxLength {
     if (useMax) {
       throw StateError('wireMaxLength is only valid for non-max varbinary');
@@ -664,18 +662,18 @@ class MssqlVarbinary {
   String toString() => 'MssqlVarbinary(${value.length} bytes)';
 }
 
-/// SQL `nvarchar(n)` / `nvarchar(max)` parameter binder.
+/// SQL `nvarchar(n)` or `nvarchar(max)` parameter.
 ///
-/// Bare [String] is sent as `nvarchar(4000)` or `nvarchar(max)`. Use this when
-/// the column is `nvarchar(n)` so MaxLength matches the schema (LAN plan
-/// quality / avoid implicit conversions).
+/// A plain [String] maps to `nvarchar(4000)` or `nvarchar(max)`. For an
+/// `nvarchar(n)` column, set the length to match the schema and avoid
+/// implicit conversions.
 class MssqlNVarchar {
   final String value;
 
   /// Force `nvarchar(max)` / PLP (also used when length > 4000 chars).
   final bool max;
 
-  /// Declared character length when not [max] (1–4000).
+  /// Declared character length (1 to 4000) when [max] is false.
   /// Defaults to `max(value.length, 1)`.
   final int? length;
 
@@ -687,7 +685,7 @@ class MssqlNVarchar {
     return value.length > 4000;
   }
 
-  /// Character MaxLength for non-max payloads (1–4000).
+  /// MaxLength in characters for non-max payloads (1 to 4000).
   int get wireCharLength {
     if (useMax) {
       throw StateError('wireCharLength is only valid for non-max nvarchar');
@@ -713,11 +711,11 @@ class MssqlNVarchar {
   String toString() => value;
 }
 
-/// SQL `nchar(n)` parameter — fixed-width UCS-2, space-padded on write.
+/// Fixed-width SQL `nchar(n)` parameter. The driver pads UCS-2 text with spaces.
 class MssqlNChar {
   final String value;
 
-  /// Declared / pad length in characters (1–4000).
+  /// Length after padding, in characters (1 to 4000).
   final int length;
 
   MssqlNChar(this.value, {required this.length}) {
@@ -743,14 +741,13 @@ class MssqlNChar {
   String toString() => padded;
 }
 
-/// SQL `binary(n)` parameter — fixed-width, zero-padded on write.
+/// Fixed-width SQL `binary(n)` parameter (typeBigBinary), padded with zeros.
 ///
-/// Prefer [MssqlVarbinary] for `varbinary(n)`. Use this for `binary(n)` columns
-/// (typeBigBinary).
+/// For `varbinary(n)` columns, use [MssqlVarbinary].
 class MssqlBinary {
   final List<int> value;
 
-  /// Declared / pad length in bytes (1–8000).
+  /// Length after padding, in bytes (1 to 8000).
   final int length;
 
   MssqlBinary(this.value, {required this.length}) {
@@ -780,8 +777,8 @@ class MssqlBinary {
 
 /// SQL `rowversion` / `timestamp` value helper (always 8 bytes).
 ///
-/// Columns of this type are server-generated; use the binder for `WHERE`
-/// / OUTPUT comparisons (`binary(8)` on the wire).
+/// SQL Server generates these values. Use the parameter for `WHERE` or
+/// OUTPUT comparisons. The driver sends it as `binary(8)`.
 class MssqlRowVersion {
   /// Exactly 8 bytes (SQL Server rowversion).
   final Uint8List bytes;

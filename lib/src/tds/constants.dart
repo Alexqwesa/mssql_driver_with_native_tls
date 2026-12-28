@@ -47,7 +47,7 @@ const int fIntSecurity = 0x80;
 const int fExtension = 0x10;
 
 // LOGIN7 TypeFlags (ms-tds §2.2.6.3 / go-mssqldb fReadOnlyIntent)
-/// Always On ApplicationIntent=ReadOnly — bit 5 of TypeFlags.
+/// Bit 5 of TypeFlags selects ApplicationIntent=ReadOnly for Always On.
 const int fReadOnlyIntent = 0x20;
 
 // Feature extension IDs
@@ -98,7 +98,7 @@ const int envSqlCollation = 7; // 5-byte binary, not a string
 const int envBeginTran = 8;
 const int envCommitTran = 9;
 const int envRollbackTran = 10;
-/// Database mirroring partner name (B_VARCHAR) — informational / cache.
+/// Database mirroring partner name (B_VARCHAR) for reference or caching.
 const int envDatabaseMirrorPartner = 13;
 const int envRouting = 20;
 

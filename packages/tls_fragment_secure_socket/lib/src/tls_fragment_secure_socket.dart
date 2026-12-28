@@ -4,31 +4,22 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-/// A [SecureSocket] with fragment-backed TLS output.
+/// A [SecureSocket] that writes complete plaintext fragments to the TLS engine.
 ///
-/// Creating this type explicitly selects fragment-backed output for the
-/// lifetime of the connection. It does not dynamically switch between normal
-/// [SecureSocket] writes and fragment writes.
+/// Use [writeTlsFragment] when a protocol needs one successful native write
+/// to consume the entire fragment. The patched Dart VM retries `SSL_write()`
+/// if it needs more input or output space before consuming any bytes. One
+/// successful write can still produce several TLS records.
 ///
-/// All inherited [IOSink] output operations, including [add], [write],
-/// [writeln], and [addStream], share one serialized queue with
-/// [writeTlsFragment]. This preserves call order and prevents an ordinary write
-/// from entering the TLS plaintext buffer while an explicit fragment is in
-/// progress. Ordinary output larger than [maximumTlsFragmentLength] is split
-/// automatically across multiple successful TLS-engine writes.
+/// The socket uses this write path for its entire lifetime. All [IOSink]
+/// operations, including [add], [write], [writeln], and [addStream], share a
+/// queue with [writeTlsFragment]. Writes run in call order, so ordinary writes
+/// can't interrupt a fragment. The socket splits ordinary writes larger than
+/// [maximumTlsFragmentLength] across multiple calls to the TLS engine.
 ///
-/// Use [writeTlsFragment] when an application protocol must submit one logical
-/// fragment for consumption by one successful call to the TLS engine's
-/// plaintext-write function and await that operation specifically. In the
-/// patched Dart VM, one successful `SSL_write()` consumes the complete
-/// fragment. Non-consuming calls may be retried when the TLS engine reports
-/// that it needs more input or output capacity. A successful `SSL_write()` may
-/// still produce more than one TLS record; this API does not control TLS record
-/// boundaries.
-///
-/// Input behaves like a normal [SecureSocket] stream. Fragment-backed output
-/// can reduce throughput, so use this type only for protocols that require
-/// control over native TLS write boundaries. Use [SecureSocket] otherwise.
+/// Reads work as on any [SecureSocket]. Queuing fragments can reduce write
+/// throughput. Use [SecureSocket] if your protocol doesn't depend on native
+/// write boundaries.
 ///
 /// This class requires a Dart SDK whose [RawSecureSocket] exposes
 /// `maximumTlsFragmentLength` and `writeTlsFragment`.
@@ -60,10 +51,7 @@ final class TlsFragmentSecureSocket extends Stream<Uint8List>
     raw.writeEventsEnabled = false;
   }
 
-  /// Connects a TLS client and selects fragment-backed output.
-  ///
-  /// The connection and TLS options have the same meaning as the corresponding
-  /// options on [SecureSocket.connect].
+  /// Connects a TLS client with the same options as [SecureSocket.connect].
   static Future<TlsFragmentSecureSocket> connect(
     Object host,
     int port, {
@@ -85,10 +73,10 @@ final class TlsFragmentSecureSocket extends Stream<Uint8List>
     return TlsFragmentSecureSocket._(raw);
   }
 
-  /// Starts a cancellable TLS client connection with fragment-backed output.
+  /// Starts a cancellable TLS connection.
   ///
-  /// The returned task retains the concrete [TlsFragmentSecureSocket] type, so
-  /// [writeTlsFragment] remains available after the connection completes.
+  /// The task returns a [TlsFragmentSecureSocket], so the caller can use
+  /// [writeTlsFragment] directly.
   static Future<ConnectionTask<TlsFragmentSecureSocket>> startConnect(
     Object host,
     int port, {
@@ -109,11 +97,10 @@ final class TlsFragmentSecureSocket extends Stream<Uint8List>
     return ConnectionTask.fromSocket(socket, rawTask.cancel);
   }
 
-  /// Initiates client-side TLS with fragment-backed output on an existing
-  /// [RawSocket].
+  /// Starts client-side TLS on an existing [RawSocket].
   ///
-  /// If [socket] already has a subscription, transfer it through
-  /// [subscription] exactly as required by [RawSecureSocket.secure].
+  /// If [socket] already has a subscription, pass it as [subscription] as
+  /// required by [RawSecureSocket.secure].
   static Future<TlsFragmentSecureSocket> secure(
     RawSocket socket, {
     StreamSubscription<RawSocketEvent>? subscription,
@@ -135,8 +122,7 @@ final class TlsFragmentSecureSocket extends Stream<Uint8List>
     return TlsFragmentSecureSocket._(raw);
   }
 
-  /// Initiates server-side TLS with fragment-backed output on an existing
-  /// [RawSocket].
+  /// Starts server-side TLS on an existing [RawSocket].
   static Future<TlsFragmentSecureSocket> secureServer(
     RawSocket socket,
     SecurityContext? context, {
@@ -160,35 +146,30 @@ final class TlsFragmentSecureSocket extends Stream<Uint8List>
 
   /// The largest plaintext fragment accepted by [writeTlsFragment].
   ///
-  /// This is an SDK implementation capacity, not the TLS protocol's maximum
-  /// record size. Ordinary [IOSink] output is split at this boundary, while an
-  /// oversized explicit fragment completes with an [ArgumentError].
+  /// The SDK sets this limit independently of the TLS record size. The socket
+  /// splits larger [IOSink] writes and rejects larger explicit fragments with
+  /// an [ArgumentError].
   int get maximumTlsFragmentLength => _requireRaw.maximumTlsFragmentLength;
 
-  /// Queues [data] for one successful TLS-engine plaintext write.
+  /// Queues [data] for one successful plaintext write to the TLS engine.
   ///
-  /// In the patched Dart VM, one successful `SSL_write()` consumes the complete
-  /// fragment. Calls that consume no plaintext may be retried when the TLS
-  /// engine needs more input or output capacity. This operation is distinct
-  /// from the later writes of encrypted bytes to the operating-system socket.
+  /// The socket copies [data] synchronously, so later changes can't affect
+  /// the queued bytes. Fragment writes and inherited [IOSink] calls run in
+  /// call order.
   ///
-  /// The bytes are copied synchronously, so later mutation of [data] cannot
-  /// change the queued fragment. The operation is ordered with earlier and
-  /// later inherited [IOSink] calls and other calls to this method.
+  /// The patched Dart VM can retry `SSL_write()` if it needs more input or
+  /// output capacity and hasn't consumed any plaintext. One successful
+  /// `SSL_write()` consumes the entire fragment and can produce several TLS
+  /// records. Writing the encrypted bytes to the raw socket is a separate step.
   ///
-  /// The returned future completes after the TLS implementation has consumed
-  /// the complete plaintext fragment and its generated ciphertext has drained
-  /// to the underlying raw socket. Completion does not mean that the peer has
-  /// received or processed the data.
+  /// The future completes once the engine consumes the fragment and the
+  /// ciphertext drains to the raw socket. The peer may still be waiting to
+  /// receive or process the data.
   ///
-  /// Empty [data] acts as a write-drain barrier and does not produce a TLS
-  /// record. If [data] exceeds [maximumTlsFragmentLength], the returned future
-  /// completes with an [ArgumentError] and no bytes are queued. Closing,
-  /// destroying, or failing the socket completes pending fragment operations
-  /// with an error.
-  ///
-  /// One successful `SSL_write()` does not necessarily produce exactly one TLS
-  /// record; the TLS implementation may apply its own record fragmentation.
+  /// Empty [data] waits for earlier writes to drain without producing a TLS
+  /// record. If [data] exceeds [maximumTlsFragmentLength], the future fails
+  /// with an [ArgumentError] and the socket queues no bytes. Pending fragment
+  /// writes fail if the socket closes, encounters an error, or is destroyed.
   Future<void> writeTlsFragment(List<int> data) {
     try {
       final maximumLength = maximumTlsFragmentLength;
@@ -348,32 +329,27 @@ final class TlsFragmentSecureSocket extends Stream<Uint8List>
   @override
   set encoding(Encoding value) => _sink.encoding = value;
 
-  /// Converts [object] with [Object.toString], encodes it using [encoding], and
-  /// adds the bytes to the serialized fragment queue.
+  /// Queues the bytes of [object] after [Object.toString] and [encoding].
   @override
   void write(Object? object) => _sink.write(object);
 
-  /// Writes [object] followed by a line terminator through the serialized
-  /// fragment queue.
+  /// Queues [object] followed by a line terminator.
   @override
   void writeln([Object? object = '']) => _sink.writeln(object);
 
-  /// Encodes [charCode] using [encoding] and adds it to the serialized fragment
-  /// queue.
+  /// Encodes [charCode] with [encoding] and queues the bytes.
   @override
   void writeCharCode(int charCode) => _sink.writeCharCode(charCode);
 
-  /// Writes [objects], separated by [separator], through the serialized
-  /// fragment queue.
+  /// Queues [objects] with [separator] between them.
   @override
   void writeAll(Iterable<Object?> objects, [String separator = '']) =>
       _sink.writeAll(objects, separator);
 
-  /// Adds [data] to the serialized fragment queue.
+  /// Queues [data], splitting oversized input automatically.
   ///
-  /// Unlike [writeTlsFragment], this method does not expose completion for this
-  /// specific input and automatically splits oversized input. Use [flush] to
-  /// wait for this and all preceding queued output.
+  /// Use [flush] to wait for this write and all earlier writes. To wait for a
+  /// specific fragment, use [writeTlsFragment].
   @override
   void add(List<int> data) => _sink.add(data);
 
@@ -382,10 +358,9 @@ final class TlsFragmentSecureSocket extends Stream<Uint8List>
     throw UnsupportedError('Cannot send errors on sockets');
   }
 
-  /// Adds every chunk from [stream] to the serialized fragment queue.
+  /// Queues each chunk from [stream] and applies backpressure while writing it.
   ///
-  /// The stream is consumed with backpressure while each chunk is submitted.
-  /// Chunks larger than [maximumTlsFragmentLength] are split automatically.
+  /// The socket splits chunks larger than [maximumTlsFragmentLength].
   @override
   Future<void> addStream(Stream<List<int>> stream) => _sink.addStream(stream);
 
@@ -450,8 +425,8 @@ final class TlsFragmentSecureSocket extends Stream<Uint8List>
     bool requestClientCertificate = false,
     bool requireClientCertificate = false,
   }) {
-    // RawSecureSocket exposes this deprecated operation, so the wrapper keeps
-    // interface parity even though the SDK currently implements it as a no-op.
+    // Keep this deprecated RawSecureSocket method for compatibility. The SDK
+    // currently does nothing when called.
     // ignore: deprecated_member_use
     _requireRaw.renegotiate(
       useSessionCache: useSessionCache,

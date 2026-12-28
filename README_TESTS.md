@@ -1,10 +1,8 @@
 # Testing mssql_driver_with_native_tls
 
-Maintainer index (builds, release, pins): [DEV_README.md](DEV_README.md).
-
-See [`test/README.md`](test/README.md) for the coverage map organized by test
-category and for the external-infrastructure scenarios outside the Docker
-matrix.
+See [DEV_README.md](DEV_README.md) for builds, releases, and pins.
+[`test/README.md`](test/README.md) lists what each suite covers and which
+scenarios need infrastructure outside the Docker matrix.
 
 ## Offline tests
 
@@ -12,29 +10,28 @@ matrix.
 dart test
 ```
 
-`test/live/**` is gated: without `MSSQL_LIVE_TESTS=1` those files skip rather
-than fail.
+Dart skips `test/live/**` unless you set `MSSQL_LIVE_TESTS=1`.
 
 ## Native TLS C++ tests
 
-The native OpenSSL ABI has an in-memory client/server CTest that covers the
-handshake, certificate extraction, and encrypted request/response flow.
+CTest runs an in-memory client and server against the native OpenSSL ABI.
+It checks the handshake, extracts the peer certificate, and sends an
+encrypted request and response.
 
 The manual **Release native assets** workflow builds and tests self-contained
-Windows x64 and Linux x64 helpers, cross-builds Android `arm64-v8a`,
-`armeabi-v7a`, and `x86_64`, and builds macOS arm64/x64 plus iOS
-device/simulator helpers. OpenSSL is linked statically into each platform
-helper. Flutter smoke applications verify release-bundle packaging and native
-TLS initialization on Windows, Linux, Android, macOS, and the iOS Simulator.
+Windows x64 and Linux x64 helpers. It also cross-compiles Android `arm64-v8a`,
+`armeabi-v7a`, and `x86_64` helpers and builds macOS arm64/x64 and iOS device
+and simulator helpers. Each helper links OpenSSL statically.
+
+Flutter smoke tests check that release bundles include the helper and can
+initialize TLS on Windows, Linux, Android, macOS, and the iOS Simulator.
 The workflow uploads `mssql-tls-*` artifacts, pins their hashes, and attaches
 the ZIPs with `SHA256SUMS` to the GitHub release. Ordinary package tags reuse
-those pinned assets instead of rebuilding them.
+the pinned assets.
 
-### Windows — `tool/build_native.ps1`
+### Windows (`tool/build_native.ps1`)
 
-Dependencies:
-
-- Visual Studio 2022 (C++ desktop workload; `VsDevCmd.bat`)
+- Visual Studio 2022 with the C++ desktop workload (`VsDevCmd.bat`)
 - CMake ≥ 3.24
 - Ninja
 - OpenSSL (`choco install openssl`, or set `OPENSSL_ROOT_DIR`)
@@ -48,13 +45,13 @@ The script builds the shared library, runs the C++ CTest suite, and copies
 
 ### Linux
 
-On Linux, with a C++ compiler, CMake, Ninja, and OpenSSL development headers:
+Install a C++ compiler, CMake, Ninja, and the OpenSSL development headers.
 
 ```bash
 bash tool/build_native.sh
 ```
 
-Or manually:
+To run the same steps manually, use CMake and CTest directly.
 
 ```bash
 cmake -S native -B build/native -G Ninja -DBUILD_TESTING=ON
@@ -66,9 +63,9 @@ cp -f build/native/libmssql_tls.so native/bin/linux-x64/
 
 ## Android native TLS helper
 
-Android encrypted connections load `libmssql_tls.so` through the platform
-linker. Package the ABI-specific helpers from the `mssql-tls-android` release
-asset in the consuming Flutter/Android app under:
+Android loads `libmssql_tls.so` through the platform linker. For manual
+packaging, copy each helper from the `mssql-tls-android` release asset to
+the matching ABI directory in your Flutter or Android app.
 
 ```text
 android/app/src/main/jniLibs/arm64-v8a/libmssql_tls.so
@@ -76,29 +73,27 @@ android/app/src/main/jniLibs/armeabi-v7a/libmssql_tls.so
 android/app/src/main/jniLibs/x86_64/libmssql_tls.so
 ```
 
-Build them locally with Android NDK r27 (or a compatible NDK), CMake, Ninja,
-Perl, Make, and curl. The helper statically links both OpenSSL and the C++
-runtime. The script downloads pinned OpenSSL 3.5.7 and verifies its SHA-256
-before compiling:
+For a local build, install Android NDK r27 or a compatible NDK, CMake, Ninja,
+Perl, Make, and curl. The script downloads OpenSSL 3.5.7 and verifies its
+SHA-256 hash before compiling. It links OpenSSL and the C++ runtime statically.
 
 ```bash
 export ANDROID_NDK_HOME=/path/to/android-ndk
 bash tool/build_android_native.sh
 ```
 
-The resulting files are written to `dist/android/<abi>/`. Android has no
-OpenSSL integration with its Java trust store; for certificate validation,
-provide `trustedCertificateFile` or `trustedCertificateDirectory` with PEM
-roots accessible to the app. `trustServerCertificate: true` remains suitable
-only for local development and controlled test environments.
+The script writes the helpers to `dist/android/<abi>/`. OpenSSL doesn't use
+Android's Java trust store. Set `trustedCertificateFile` or
+`trustedCertificateDirectory` to PEM roots the app can read. Use
+`trustServerCertificate: true` only for local development and controlled tests.
 
 ## Full SQL Server matrix
 
-`tool/full_tests.ps1` (Windows) and `tool/full_tests.sh --matrix` (Linux) build
-the native helper, run offline Dart tests, then start normal and
-force-encryption containers for SQL Server 2017, 2019, 2022, and 2025. Each
-script runs `test/live` once per edition and leaves the matrix running for
-reuse on later runs.
+`tool/full_tests.ps1` on Windows and `tool/full_tests.sh --matrix` on Linux
+build the native helper and run the offline Dart tests. For each SQL Server
+version (2017, 2019, 2022, and 2025), they start two containers, one with
+optional TLS and one with forced TLS, and run `test/live` once. The scripts
+leave the containers running for reuse.
 
 ```powershell
 .\tool\full_tests.ps1
@@ -108,13 +103,13 @@ reuse on later runs.
 bash tool/full_tests.sh --matrix
 ```
 
-On Linux, the default (no flags) uses the smaller live stack instead:
+On Linux, omit the flag to run the smaller live stack.
 
 ```bash
 bash tool/full_tests.sh
 ```
 
-Stop the matrix when finished with:
+When you're done, stop the matrix with the command for your shell.
 
 ```powershell
 docker compose -f .\docker-compose.matrix.yml down
@@ -124,21 +119,22 @@ docker compose -f .\docker-compose.matrix.yml down
 docker compose -f docker-compose.matrix.yml down
 ```
 
-The eight host ports are 14170/14171 (2017), 14190/14191 (2019),
-14220/14221 (2022), and 14250/14251 (2025). This separate range lets the
-matrix run beside the ordinary 14334/14335 live-test stack. SQL Server 2012
-through 2016 have no official Linux container images; test those releases
-against externally provisioned Windows instances by setting the normal
-`MSSQL_*` environment variables.
+The matrix uses ports 14170/14171 (2017), 14190/14191 (2019), 14220/14221
+(2022), and 14250/14251 (2025). You can run it alongside the smaller stack
+on 14334/14335.
+
+SQL Server 2012 through 2016 have no official Linux container images. To test
+those versions, point the usual `MSSQL_*` environment variables at dedicated
+Windows test instances.
 
 ## Live SQL Server tests
 
-One compose file starts two containers:
+The live Compose stack starts two containers.
 
 | Container | Host port | Used by |
 | --- | --- | --- |
 | `mssql-dart-live` | **14334** | Most of `test/live` (default `MSSQL_PORT` / `encrypt: false`) |
-| `mssql-dart-live-force-tls` | **14335** | `tls_force_encrypt_stress_test.dart` (hard-wired; always `encrypt: true`) |
+| `mssql-dart-live-force-tls` | **14335** | `tls_force_encrypt_stress_test.dart` (`encrypt: true` and a cleartext rejection check, port set by `MSSQL_FORCE_TLS_PORT`) |
 
 ```powershell
 Copy-Item .env.example .env   # once
@@ -156,9 +152,8 @@ dart test test/live --concurrency=1
 docker compose --env-file .env -f docker-compose.live.yml down
 ```
 
-`MSSQL_LIVE_IMAGE` selects the SQL Server Linux image for both containers. It
-defaults to SQL Server 2022. Set it before Compose (or edit `.env`) to run the
-same suite against other releases:
+Both containers use SQL Server 2022 by default. To test another release,
+set `MSSQL_LIVE_IMAGE` in the shell or in `.env` before running Compose.
 
 ```powershell
 $env:MSSQL_LIVE_IMAGE = 'mcr.microsoft.com/mssql/server:2019-latest'
@@ -168,19 +163,20 @@ $env:MSSQL_LIVE_IMAGE = 'mcr.microsoft.com/mssql/server:2025-latest'
 docker compose --env-file .env -f docker-compose.live.yml up -d --build
 ```
 
-Any compatible SQL Server Linux image can be supplied. It must support the
-standard `/var/opt/mssql` layout, run SQL Server as the `mssql` user, and be
-able to install OpenSSL while building the live-test image.
+The Linux image must use the standard `/var/opt/mssql` layout, run SQL Server
+as the `mssql` user, and allow OpenSSL installation during the live-test build.
 
-`MSSQL_PASSWORD` is required whenever `MSSQL_LIVE_TESTS=1`. Compose has no
-persistent volume; `docker compose down` wipes both containers. Do not use
-production credentials.
+Set `MSSQL_PASSWORD` whenever you enable `MSSQL_LIVE_TESTS=1`. Never use
+production credentials. The stack has no persistent volume, so
+`docker compose down` deletes both containers and their data.
+
+On Linux, the test script starts the stack and runs the suite.
 
 ```bash
 bash tool/full_tests.sh
 ```
 
-Or manually:
+To run those steps manually, start Compose before enabling live tests.
 
 ```bash
 cp -n .env.example .env

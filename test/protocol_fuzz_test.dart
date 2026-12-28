@@ -677,7 +677,7 @@ void main() {
         } on TimeoutException {
           fail('mutated case $i did not finish promptly');
         } catch (_) {
-          // Either outcome is fine; this case measures allocation, not parsing.
+          // Measure allocation whether the parser accepts or rejects this input.
         } finally {
           await pair.close();
         }

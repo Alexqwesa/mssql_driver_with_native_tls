@@ -223,7 +223,7 @@ void main() {
       expect(result.fedAuthRequired, isFalse);
     });
 
-    // ms-tds encryptRequired — client must still see requiresTls
+    // ms-tds encryptRequired must set requiresTls on the client.
     test('encryptRequired from server sets requiresTls', () async {
       final pair = await TdsSocketPair.open();
       addTearDown(pair.close);

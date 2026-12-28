@@ -5,19 +5,17 @@ import 'dart:typed_data';
 
 import '../exception.dart';
 
-/// SQL Server Browser (SSRP) client — resolves named-instance TCP ports.
+/// Resolves TCP ports for named instances through SQL Server Browser (SSRP).
 ///
-/// Speaks UDP on port 1434 ([CLNT_UCAST_INST] / [SVR_RESP]), per
-/// [MS-SSRP] / go-mssqldb instance lookup. Used when connecting to
-/// `HOST\INSTANCE` without an explicit port.
+/// For `HOST\INSTANCE` without a port, the client exchanges [CLNT_UCAST_INST]
+/// and [SVR_RESP] over UDP port 1434 ([MS-SSRP], go-mssqldb instance lookup).
 class SqlBrowser {
   static const int defaultBrowserPort = 1434;
 
   /// Resolves [instanceName] through the Browser on [host].
   ///
-  /// The returned address is the Browser endpoint that supplied [port]. Use it
-  /// for the ensuing TCP dial, but retain [host] for TLS SNI and certificate
-  /// validation.
+  /// Use the address that answered the Browser request for the TCP connection.
+  /// Keep [host] for TLS SNI and certificate validation.
   static Future<ResolvedSqlInstance> resolve(
     String host,
     String instanceName, {
@@ -59,8 +57,7 @@ class SqlBrowser {
 
   /// Asks the Browser on [host] for the TCP port of [instanceName].
   ///
-  /// Prefer [resolve] internally when the eventual TCP dial should reuse the
-  /// exact address that answered discovery.
+  /// Use [resolve] if you also need the exact address that answered the request.
   static Future<int> resolveTcpPort(
     String host,
     String instanceName, {

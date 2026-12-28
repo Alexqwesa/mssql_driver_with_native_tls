@@ -10,13 +10,12 @@ import 'package:test/test.dart';
 import 'helpers/scripted_tds_server.dart';
 import 'helpers/tds_socket.dart';
 
-/// Connection-level protocol fuzzing.
+/// Sends malformed TDS responses through a real [MssqlConnection].
 ///
-/// `protocol_fuzz_test.dart` drives `TokenStream` directly. These cases send
-/// the same class of hostile bytes through a real [MssqlConnection] so the
-/// public future, the connection state, and the socket teardown are all
-/// covered. Every case must finish inside the query deadline, leave `isOpen`
-/// false when the response could not be parsed, and refuse further work.
+/// `protocol_fuzz_test.dart` tests `TokenStream` directly. These cases also
+/// check the public future and socket teardown. Each query must finish within
+/// its deadline. If parsing fails, `isOpen` must be false and the connection
+/// must reject further work.
 const _seed = 0x4D535351;
 
 int get _fuzzSeed =>
@@ -222,7 +221,7 @@ void main() {
         try {
           await conn.query('SELECT 1').timeout(const Duration(seconds: 12));
         } catch (_) {
-          // The point of this case is the teardown below, not the error.
+          // Check socket teardown below regardless of the error.
         } finally {
           await conn.close();
           await server.close();

@@ -6,17 +6,9 @@ import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'live_test_config.dart';
 import 'live_test_gate.dart';
 
-// Connection and pool lifecycle tests.
-// Exercises code paths that no other test file covers:
-//   - Connection.close() + use after close
-//   - Connection busy-flag concurrency guard
-//   - queryStream early break → connection killed
-//   - Pool acquire after close
-//   - Pool pending-acquire rejected on close
-//   - Pool connection reuse after error
-//   - MssqlRow index access and API surface
-//
-// Runs against the dart-mssql Docker container on port 14330.
+// Checks the busy guard, use after close, and early exits from queryStream.
+// Pool cases cover pending and new requests during shutdown and connection
+// reuse after errors. Row tests cover index access and the MssqlRow API.
 
 final _config = liveTestConfig;
 String get _host => _config.host;
@@ -37,7 +29,7 @@ Future<MssqlConnection> openConn({bool encrypt = false}) =>
 
 void main() {
   if (!beginLiveSuite()) return;
-  // ── Connection state ──────────────────────────────────────────────────────
+  // Connection state
 
   group('connection state', () {
     test('isOpen is false after close', () async {
@@ -87,7 +79,7 @@ void main() {
     });
   });
 
-  // ── Busy guard (concurrent query prevention) ──────────────────────────────
+  // Busy guard (concurrent query prevention)
 
   group('busy guard', () {
     test('starting two queries concurrently throws StateError on second',
@@ -97,7 +89,7 @@ void main() {
       final slow = conn.query(
           "SELECT TOP 10000 ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n "
           "FROM sys.all_objects a CROSS JOIN sys.all_objects b");
-      // Immediately attempt a second query — must fail.
+      // The busy connection must reject a second query.
       await expectLater(
         () => conn.query('SELECT 1 AS x'),
         throwsStateError,
@@ -132,7 +124,7 @@ void main() {
     });
   });
 
-  // ── queryStream early break ───────────────────────────────────────────────
+  // queryStream early break
 
   group('queryStream early break', () {
     test('breaking out of queryStream kills connection', () async {
@@ -140,7 +132,7 @@ void main() {
       await conn.execute('CREATE TABLE #sb_break (n INT)');
       await conn.execute('INSERT INTO #sb_break VALUES (1),(2),(3),(4),(5)');
 
-      // Read only first row then break — triggers the kill path.
+      // Leaving unread rows forces the connection to close.
       await for (final row
           in conn.queryStream('SELECT n FROM #sb_break ORDER BY n')) {
         expect(row['n'], equals(1));
@@ -173,7 +165,7 @@ void main() {
       await setup.execute('INSERT INTO #pool_break VALUES (1),(2),(3)');
       await pool.release(setup);
 
-      // Break early — pool should detect dead connection on release.
+      // The pool should discard the interrupted connection on release.
       await for (final row
           in pool.queryStream('SELECT n FROM #pool_break ORDER BY n')) {
         expect(row['n'], equals(1));
@@ -203,7 +195,7 @@ void main() {
     });
   });
 
-  // ── Pool lifecycle ────────────────────────────────────────────────────────
+  // Pool lifecycle
 
   group('pool lifecycle', () {
     test('acquire after pool.close throws StateError', () async {
@@ -237,7 +229,7 @@ void main() {
       // error from pool.close() doesn't become an unhandled exception.
       final pending = pool.acquire();
       final pendingCheck = expectLater(pending, throwsA(isA<MssqlException>()));
-      // Close the pool — pending acquire must fail.
+      // Closing the pool must reject the pending acquire.
       await pool.close();
       await pendingCheck;
       // Release the held connection (close it since pool is shut).
@@ -300,7 +292,7 @@ void main() {
     });
   });
 
-  // ── MssqlResult API coverage ──────────────────────────────────────────────
+  // MssqlResult API coverage
 
   group('MssqlResult API', () {
     late MssqlConnection conn;
@@ -384,7 +376,7 @@ void main() {
     });
   });
 
-  // ── Multiple connections ──────────────────────────────────────────────────
+  // Multiple connections
 
   group('multiple connections', () {
     test('two simultaneous connections work independently', () async {
@@ -412,7 +404,7 @@ void main() {
     });
   });
 
-  // ── Error handling edge cases ─────────────────────────────────────────────
+  // Error handling edge cases
 
   group('error edge cases', () {
     late MssqlConnection conn;
@@ -470,7 +462,7 @@ void main() {
     });
   });
 
-  // ── Parameterized query edge cases ────────────────────────────────────────
+  // Parameterized query edge cases
 
   group('parameter edge cases', () {
     late MssqlConnection conn;

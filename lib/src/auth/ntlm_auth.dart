@@ -90,18 +90,20 @@ class NtlmChallenge {
   }
 }
 
-/// Windows / NTLM authentication helpers for TDS SSPI.
+/// Windows NTLM authentication over TDS SSPI.
 ///
-/// Supports:
-/// - Type 1 NEGOTIATE ([negotiateMessage])
-/// - Type 2 parse ([NtlmChallenge.parse])
-/// - Type 3 AUTHENTICATE with NTLMv2 ([authenticateMessage]), including:
-///   - Version + MIC fields (88-byte header, go-mssqldb layout)
-///   - MIC when TargetInfo contains MsvAvTimestamp ([MS-NLMP] §3.1.5.1.2)
-///   - KEY_EXCH EncryptedRandomSessionKey (RC4) when negotiated
-///   - MsvAvChannelBindings for TLS Extended Protection ([RFC 5929])
+/// [negotiateMessage] builds the Type 1 NEGOTIATE message.
+/// [NtlmChallenge.parse] reads the Type 2 challenge. [authenticateMessage]
+/// answers with a Type 3 NTLMv2 AUTHENTICATE message.
 ///
-/// Spec: [MS-NLMP]; vectors from curl/davenport NTLM docs.
+/// The 88-byte header follows go-mssqldb's layout for Version and MIC.
+/// The client includes a MIC when TargetInfo contains MsvAvTimestamp
+/// ([MS-NLMP] §3.1.5.1.2). It supports RC4 EncryptedRandomSessionKey when
+/// KEY_EXCH is negotiated and MsvAvChannelBindings for TLS Extended
+/// Protection ([RFC 5929]).
+///
+/// The implementation follows [MS-NLMP] and uses test vectors from the
+/// curl/davenport NTLM documentation.
 class NtlmAuth {
   final String domain;
   final String username;
@@ -191,8 +193,9 @@ class NtlmAuth {
 
   /// Builds an NTLMSSP Type 3 AUTHENTICATE (NTLMv2) in response to [challenge].
   ///
-  /// [clientChallenge], [timestamp], and [exportedSessionKey] may be supplied
-  /// for deterministic tests; otherwise random / current FILETIME are used.
+  /// For deterministic tests, supply [clientChallenge], [timestamp], and
+  /// [exportedSessionKey]. By default the challenge and key are random and
+  /// the timestamp is the current FILETIME.
   ///
   /// Uses the Type 1 from the last [negotiateMessage] call (and [challenge]'s
   /// raw Type 2) when computing the MIC. When [channelBindings] is set, embeds
@@ -259,7 +262,7 @@ class NtlmAuth {
     final userU = _utf16Le(username);
     final wsU = _utf16Le(workstation ?? 'WORKSTATION');
 
-    // 88-byte header: fields + Version(8) + MIC(16) — go-mssqldb layout.
+    // The 88-byte go-mssqldb header includes Version (8 bytes) and MIC (16 bytes).
     const headerLen = 88;
     final total = headerLen +
         lmResponse.length +

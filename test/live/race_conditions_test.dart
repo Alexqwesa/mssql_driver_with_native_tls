@@ -6,14 +6,10 @@ import 'package:test/test.dart';
 import 'live_test_config.dart';
 import 'live_test_gate.dart';
 
-// Race condition and concurrency tests.
-//
-// Verifies that the driver is safe under concurrent use:
-//   - Connection busy-guard prevents interleaved queries on a single connection
-//   - Pool correctly bounds concurrency to pool.max
-//   - Pool queues overflow acquires and serves them in arrival order
-//   - pool.close() during in-flight work drains gracefully
-//   - Double-release, release-after-close, and other misuse are handled
+// Checks that one connection rejects overlapping queries and that the pool
+// limits concurrency to pool.max. Queued callers should get connections in
+// arrival order. Other cases cover shutdown during a query, double release,
+// and release after close.
 
 final _config = liveTestConfig;
 
@@ -43,7 +39,7 @@ MssqlPool makePool({int min = 0, int max = 5}) => MssqlPool(MssqlPoolConfig(
 
 void main() {
   if (!beginLiveSuite()) return;
-  // ── Single-connection busy guard ──────────────────────────────────────────
+  // Single-connection busy guard
 
   group('connection busy guard', () {
     test('concurrent query on same connection throws StateError', () async {
@@ -95,7 +91,7 @@ void main() {
         final stream = conn.queryStream(
             "SELECT number FROM master.dbo.spt_values WHERE type = 'P' AND number < 100");
 
-        // The stream is lazy — the first await activates it.
+        // The first await starts the lazy stream.
         final iter = StreamIterator(stream);
         await iter.moveNext(); // now _busy = true
 
@@ -116,7 +112,7 @@ void main() {
       final conn = await openConn();
       try {
         await conn.query('SELECT 1 AS v');
-        // _busy should be false now — a second query must succeed.
+        // Once _busy clears, a second query must succeed.
         final r = await conn.query('SELECT 2 AS v');
         expect(r[0]['v'], equals(2));
       } finally {
@@ -125,7 +121,7 @@ void main() {
     });
   });
 
-  // ── Pool concurrency bounding ─────────────────────────────────────────────
+  // Pool concurrency bounding
 
   group('pool concurrency bounding', () {
     test('pool never opens more than max connections', () async {
@@ -156,7 +152,7 @@ void main() {
     test('pool.query with many concurrent callers all succeed', () async {
       final pool = makePool(max: 4);
       try {
-        // 12 concurrent queries through a pool of 4 — all must complete.
+        // All 12 queries must complete through four pooled connections.
         final results = await Future.wait(
           List.generate(12, (i) => pool.query('SELECT $i AS v')),
         );
@@ -183,7 +179,7 @@ void main() {
     });
   });
 
-  // ── Pool pending queue ordering ───────────────────────────────────────────
+  // Pool pending queue ordering
 
   group('pool pending queue', () {
     test('pending acquires are served in FIFO order', () async {
@@ -198,7 +194,7 @@ void main() {
         await pool.release(c);
       });
 
-      // Release the held connection — should unblock queue head first.
+      // The first waiter should get the released connection.
       await pool.release(conn);
       await Future.wait(futures);
       await pool.close();
@@ -213,8 +209,8 @@ void main() {
       final c1 = await pool.acquire();
       final c2 = await pool.acquire(); // pool full
 
-      // Queue 4 pending acquires; each releases immediately so the next
-      // waiter in the queue can also get a connection (chain relay).
+      // Each of the four waiters releases its connection immediately so
+      // the next waiter can acquire it.
       int served = 0;
       final pending = List.generate(4, (_) async {
         final c = await pool.acquire();
@@ -222,7 +218,7 @@ void main() {
         await pool.release(c);
       });
 
-      // Release both connections — triggers the relay chain.
+      // Release both connections to start the handoffs.
       await pool.release(c1);
       await pool.release(c2);
 
@@ -233,7 +229,7 @@ void main() {
     });
   });
 
-  // ── Pool close during in-flight work ─────────────────────────────────────
+  // Pool close during in-flight work
 
   group('pool close during in-flight work', () {
     test('pool.close rejects all pending acquires', () async {
@@ -246,7 +242,7 @@ void main() {
         (_) => expectLater(pool.acquire(), throwsA(isA<MssqlException>())),
       );
 
-      // Close pool — pending acquires must all be rejected.
+      // Closing the pool must reject all three pending requests.
       await pool.close();
       await Future.wait(futures);
 
@@ -259,7 +255,7 @@ void main() {
       final pool = makePool(max: 2);
       final conn = await pool.acquire();
 
-      // Issue a query (doesn't go through pool — uses connection directly).
+      // Run the query directly on the borrowed connection.
       final queryFuture = conn.query('SELECT 1 AS v');
 
       // Close pool while query is in flight.
@@ -273,7 +269,7 @@ void main() {
     });
   });
 
-  // ── Pool release safety ───────────────────────────────────────────────────
+  // Pool release safety
 
   group('pool release safety', () {
     test('releasing a connection to a closed pool discards it gracefully',
@@ -281,7 +277,7 @@ void main() {
       final pool = makePool(max: 2);
       final conn = await pool.acquire();
       await pool.close();
-      // pool.release() after close should not throw — it just discards.
+      // After shutdown, release should discard the connection without throwing.
       await expectLater(pool.release(conn), completes);
     });
 
@@ -296,11 +292,11 @@ void main() {
     });
   });
 
-  // ── Concurrent transactions on pool ──────────────────────────────────────
+  // Concurrent transactions on pool
 
   group('concurrent transactions on pool', () {
-    // Global temp tables (##) are visible across all sessions — required here
-    // because pool.transaction() routes each call to a different connection.
+    // Use a global temporary table (##) so every session can see the rows.
+    // Each pool.transaction() call can run on a different connection.
 
     test('N concurrent transactions on the pool all commit correctly',
         () async {
@@ -365,7 +361,7 @@ void main() {
     });
   });
 
-  // ── queryStream concurrent safety ─────────────────────────────────────────
+  // queryStream concurrent safety
 
   group('queryStream concurrent safety', () {
     test('two connections can stream concurrently without interference',
@@ -417,7 +413,7 @@ void main() {
     });
   });
 
-  // ── Stress test ───────────────────────────────────────────────────────────
+  // Stress test
 
   group('stress', () {
     test('50 concurrent pool.query calls complete without error', () async {

@@ -4,8 +4,7 @@ import 'package:test/test.dart';
 void main() {
   group('MssqlRow', () {
     test('access by name and index', () {
-      // Unit-level test – just validates row API without a live server.
-      // Integration tests require a real SQL Server instance.
+      // See unit_test.dart for the offline MssqlRow name and index assertions.
     });
   });
 

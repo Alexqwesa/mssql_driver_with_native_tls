@@ -1,9 +1,9 @@
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-// Offline pool config coverage for Azure AD FedAuth open path selection.
-// Live Azure SQL still needs a real token/server; this verifies config wiring.
-// Provenance: mirrors MssqlConnection.connectAzureAd / node-mssql azure-active-directory-*.
+// Checks when a pool selects Azure AD FedAuth, as in
+// MssqlConnection.connectAzureAd and node-mssql azure-active-directory-*.
+// An actual Azure SQL login would require a server and bearer token.
 
 void main() {
   group('MssqlPoolConfig Azure AD', () {

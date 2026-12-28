@@ -9,7 +9,7 @@ import 'package:test/test.dart';
 
 import 'helpers/tds_socket.dart';
 
-/// TVP encode tests — go-mssqldb `TVP.encode` / ms-tds §2.2.5.5.5.
+/// TVP encoding follows go-mssqldb `TVP.encode` and ms-tds §2.2.5.5.5.
 
 Future<Uint8List> _captureRpc(Map<String, Object?> params) async {
   final pair = await TdsSocketPair.open();

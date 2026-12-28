@@ -2,10 +2,11 @@ import 'dart:io';
 
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
-/// Environment-backed settings for normal live suites (`mssql-dart-live` :14334).
+/// Reads live test settings from the environment. The default Docker
+/// endpoint is `mssql-dart-live` on port 14334.
 ///
-/// Force-TLS stress uses its own host/port constants (14335) and does not
-/// depend on [LiveTestConfig.encrypt].
+/// Forced TLS tests use the same host with `MSSQL_FORCE_TLS_PORT` (default
+/// 14335). They set encryption explicitly and ignore [LiveTestConfig.encrypt].
 class LiveTestConfig {
   final String host;
   final int port;

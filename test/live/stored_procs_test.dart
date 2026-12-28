@@ -4,11 +4,8 @@ import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'live_test_config.dart';
 import 'live_test_gate.dart';
 
-// Stored procedure integration tests.
-// Exercises tokenReturnStatus (0x79), tokenReturnValue (0xAC), and
-// DONE_PROC tokens that the adversarial review identified as untested.
-//
-// Runs against the dart-mssql Docker container on port 14330.
+// Checks how the driver handles tokenReturnStatus (0x79),
+// tokenReturnValue (0xAC), and DONE_PROC in stored procedure responses.
 
 final _config = liveTestConfig;
 
@@ -109,7 +106,7 @@ void main() {
     await conn.close();
   });
 
-  // ── RETURN status ─────────────────────────────────────────────────────────
+  // RETURN status
 
   group('RETURN status', () {
     test('proc with RETURN value does not throw', () async {
@@ -131,13 +128,13 @@ void main() {
     });
   });
 
-  // ── OUTPUT parameters (tokenReturnValue) ──────────────────────────────────
+  // OUTPUT parameters (tokenReturnValue)
 
   group('OUTPUT parameters', () {
     test('proc with OUTPUT param does not throw (tokenReturnValue skipped)',
         () async {
-      // sp_executesql returns RETURNVALUE tokens for OUTPUT params.
-      // Our _skipReturnValue() must handle them without StateError.
+      // The driver must consume RETURNVALUE tokens for sp_executesql
+      // OUTPUT parameters without throwing StateError.
       final r = await conn.query(
           "DECLARE @out INT; EXEC dbo.dart_sp_output @in = 5, @out = @out OUTPUT; SELECT @out AS result");
       expect(r[0]['result'], equals(15));
@@ -160,7 +157,7 @@ void main() {
     });
   });
 
-  // ── Multiple result sets from stored procs ────────────────────────────────
+  // Multiple result sets from stored procs
 
   group('multiple result sets from proc', () {
     test('queryMultiple returns both result sets', () async {
@@ -192,7 +189,7 @@ void main() {
     });
   });
 
-  // ── DML inside stored proc ────────────────────────────────────────────────
+  // DML inside stored proc
 
   group('DML inside proc', () {
     test('proc with DML + SELECT returns correct rows', () async {
@@ -206,7 +203,7 @@ void main() {
     });
   });
 
-  // ── Proc that raises error ────────────────────────────────────────────────
+  // Proc that raises error
 
   group('proc error handling', () {
     test('proc RAISERROR throws MssqlException', () async {
@@ -225,7 +222,7 @@ void main() {
     });
   });
 
-  // ── Proc with no rows ─────────────────────────────────────────────────────
+  // Proc with no rows
 
   group('proc with no rows', () {
     test('proc returning empty result set works', () async {
@@ -242,14 +239,14 @@ void main() {
     });
   });
 
-  // ── sp_executesql with OUTPUT params directly ─────────────────────────────
+  // sp_executesql with OUTPUT params directly
 
   group('sp_executesql OUTPUT params', () {
     test('sp_executesql with OUTPUT param does not crash', () async {
       // This triggers tokenReturnValue in processAllQueryResponses.
       final r = await conn.query(
           "EXEC sp_executesql N'SET @out = @in * 2', N'@in INT, @out INT OUTPUT', @in = 7, @out = 0");
-      // Result may be empty (no SELECT); just ensure no crash.
+      // Without a SELECT, an empty result is valid.
       expect(r, isNotNull);
     });
 

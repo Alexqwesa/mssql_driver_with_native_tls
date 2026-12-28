@@ -6,8 +6,7 @@ import 'live_test_gate.dart';
 
 final _config = liveTestConfig;
 
-// Behavioural / scenario tests: transactions, errors, execute(), edge cases.
-// Runs against the dart-mssql Docker container on port 14330.
+// Live tests for transactions, error handling, and execute() edge cases.
 
 late MssqlConnection conn;
 
@@ -27,7 +26,7 @@ void main() {
 
   tearDownAll(() async => conn.close());
 
-  // ── Connection state ─────────────────────────────────────────────────────────
+  // Connection state
 
   group('connection', () {
     test('isOpen is true after connect', () {
@@ -56,7 +55,7 @@ void main() {
     });
   });
 
-  // ── Error handling ────────────────────────────────────────────────────────────
+  // Error handling
 
   group('errors', () {
     test('SQL syntax error throws MssqlException', () async {
@@ -94,7 +93,7 @@ void main() {
     });
   });
 
-  // ── execute() ────────────────────────────────────────────────────────────────
+  // execute()
 
   group('execute', () {
     test('INSERT rowsAffected', () async {
@@ -124,7 +123,7 @@ void main() {
     });
   });
 
-  // ── Transactions ─────────────────────────────────────────────────────────────
+  // Transactions
 
   group('transactions', () {
     test('commit persists data', () async {
@@ -169,7 +168,7 @@ void main() {
     });
   });
 
-  // ── Large data and edge cases ─────────────────────────────────────────────────
+  // Large data and edge cases
 
   group('large data', () {
     test('100-row result set', () async {
@@ -206,7 +205,7 @@ void main() {
     });
   });
 
-  // ── CREATE / INSERT / SELECT round-trip ──────────────────────────────────────
+  // CREATE / INSERT / SELECT round-trip
 
   group('round-trip', () {
     test('temp table create, insert, select, drop', () async {
@@ -236,7 +235,7 @@ void main() {
     });
   });
 
-  // ── Multiple result sets ─────────────────────────────────────────────────────
+  // Multiple result sets
 
   group('multiple result sets', () {
     test('queryMultiple returns two result sets', () async {
@@ -266,7 +265,7 @@ void main() {
     });
   });
 
-  // ── Streaming rows ───────────────────────────────────────────────────────────
+  // Streaming rows
 
   group('streaming', () {
     test('queryStream yields all rows', () async {
@@ -300,7 +299,7 @@ void main() {
     });
   });
 
-  // ── Connection pool ──────────────────────────────────────────────────────────
+  // Connection pool
 
   group('pool', () {
     late MssqlPool pool;
@@ -349,7 +348,7 @@ void main() {
       try {
         await pool.query('SELECT 1/0');
       } catch (_) {}
-      // Connection should be released — next query must succeed.
+      // The next query needs the connection released by the previous one.
       final r = await pool.query('SELECT 42 AS ok');
       expect(r[0]['ok'], equals(42));
     });
@@ -388,7 +387,7 @@ void main() {
       ));
       await tinyPool.open();
       final held = await tinyPool.acquire();
-      // Pool is at max=1 — this acquire must time out (never release held).
+      // Hold the only connection until this acquire times out.
       await expectLater(
         tinyPool.acquire(),
         throwsA(isA<MssqlException>()),

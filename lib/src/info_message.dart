@@ -5,15 +5,16 @@ import 'exception.dart';
 
 /// INFO (`0xAB`) or ERROR (`0xAA`) token payload (ms-tds §2.2.7.10 / §2.2.7.9).
 ///
-/// Same wire layout for both; INFO is non-fatal (PRINT / low-severity RAISERROR).
+/// Both tokens share a wire format. INFO covers nonfatal messages such as
+/// PRINT and low-severity RAISERROR.
 class MssqlInfoMessage {
   /// SQL Server message number (`msg.error` / `sys.messages`).
   final int number;
 
-  /// Message state (1–127).
+  /// Message state (1 to 127).
   final int state;
 
-  /// Severity class (`0`–`25`). INFO is typically `< 11`; ERROR is `≥ 11`.
+  /// Severity (`0` to `25`). INFO is usually `< 11` and ERROR is `≥ 11`.
   final int severity;
 
   final String message;
@@ -39,10 +40,10 @@ class MssqlInfoMessage {
       'MssqlInfoMessage($number, sev=$severity): $message';
 }
 
-/// Classifies transient SQL / network failures for LAN retry.
+/// Identifies SQL Server and network failures that may succeed on retry.
 ///
-/// Codes mix classic on-prem disconnects (`233`, `10054`, …), deadlocks
-/// (`1205`), and Azure transient codes that also appear on managed instances.
+/// Examples include disconnects (`233`, `10054`), deadlocks (`1205`), and
+/// transient Azure errors that also occur on managed instances.
 class MssqlTransient {
   MssqlTransient._();
 

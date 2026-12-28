@@ -5,14 +5,10 @@ import 'dart:async';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-/// Live SQL Server tests for Attention cancel and large multi-packet results.
-///
-/// Requires Docker SQL on 127.0.0.1:14330 (password `Strong_test_password_123!`), same as
-/// other integration suites. Skips when the server is unreachable.
-///
-/// Sources:
-/// - ms-tds Attention / DONE doneAttn; go-mssqldb cancel patterns
-/// - PR #3: large NVARCHAR forcing multi-packet TDS replies
+/// Tests Attention cancellation and multi-packet results on the configured
+/// SQL Server. The cancellation cases follow ms-tds Attention, DONE doneAttn,
+/// and go-mssqldb. The large NVARCHAR reply reproduces PR #3.
+/// Live cases skip if the configured server is unreachable.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;
@@ -113,8 +109,7 @@ void main() {
         )) {
           rows.add(row['n'] as int);
           if (rows.length == 1) {
-            // Best-effort mid-stream cancel. On a fast local server Attention
-            // may lose the race; the assertion below is connection reuse.
+            // A fast server may finish streaming before it receives Attention.
             unawaited(conn.cancel());
           }
         }
@@ -122,9 +117,8 @@ void main() {
 
       await streaming.timeout(const Duration(seconds: 30));
       expect(rows, isNotEmpty);
-      // Mid-stream cancel may lose the race on a fast local server. Prefer
-      // WAITFOR cancel tests for reusable Attention; here only require that
-      // we got rows and that a follow-up query works when still open.
+      // The WAITFOR tests check cancellation. Here we need rows and a
+      // working follow-up query if the connection stayed open.
       if (conn.isOpen) {
         try {
           final r = await conn.query('SELECT 9 AS n');

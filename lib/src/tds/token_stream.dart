@@ -40,8 +40,8 @@ class LoginResult {
   final String serverVersion;
   final int packetSize;
 
-  /// Present when the server sent ENVCHANGE routing (type 20) — caller must
-  /// close and reconnect to [routing] (go-mssqldb / Tedious / ms-tds).
+  /// If the server sends ENVCHANGE type 20, close this connection and
+  /// reconnect to [routing] (go-mssqldb / Tedious / ms-tds).
   final MssqlRoutingInfo? routing;
 
   const LoginResult({
@@ -69,10 +69,10 @@ class QueryResult {
 class TokenStream {
   final TdsBuffer _buf;
 
-  /// Invoked when ENVCHANGE type 1 (database) is seen — new database name.
+  /// Receives the new database name on ENVCHANGE type 1.
   final void Function(String database)? onDatabaseChanged;
 
-  /// Invoked for each INFO token (`0xAB`) — PRINT / low-severity RAISERROR.
+  /// Receives each INFO token (`0xAB`) from PRINT or low-severity RAISERROR.
   final void Function(MssqlInfoMessage info)? onInfoMessage;
 
   /// Last `RETURN` status (`tokenReturnStatus` 0x79) from the most recent
@@ -97,15 +97,14 @@ class TokenStream {
     lastResponseCancelled = false;
   }
 
-  /// Process the server response after LOGIN7. Returns basic session metadata.
+  /// Reads the LOGIN7 response and returns session metadata.
   ///
-  /// [onSspi] is invoked when the server sends a [tokenSSPI] challenge (NTLM
-  /// Type 2). The returned bytes are sent as [packSSPIMessage] (Type 3).
+  /// For a [tokenSSPI] challenge (NTLM Type 2), [onSspi] supplies the
+  /// [packSSPIMessage] reply (Type 3).
   ///
-  /// [onFedAuthInfo] is invoked when the server sends [tokenFedAuthInfo]
-  /// (ADAL). The returned bearer token is sent as [packFedAuthToken]. If null,
-  /// the FEDAUTHINFO payload is skipped (SecurityToken / pre-acquired token
-  /// path does not need it).
+  /// For [tokenFedAuthInfo] (ADAL), [onFedAuthInfo] supplies the bearer
+  /// token for [packFedAuthToken]. Without a callback, the parser skips
+  /// FEDAUTHINFO because the SecurityToken flow already has a token.
   Future<LoginResult> processLoginResponse({
     Future<List<int>> Function(Uint8List challenge)? onSspi,
     Future<String> Function(FedAuthInfo info)? onFedAuthInfo,
@@ -188,10 +187,9 @@ class TokenStream {
     }
   }
 
-  /// Process the server response and return the first result set.
+  /// Returns the first result set and drains the rest of the response.
   ///
-  /// Drains all result sets from the stream but discards extras beyond the first.
-  /// Use [processAllQueryResponses] when multiple result sets are needed.
+  /// Use [processAllQueryResponses] to keep every result set.
   Future<QueryResult> processQueryResponse() async {
     final sets = await processAllQueryResponses();
     if (sets.isEmpty) {
@@ -281,7 +279,7 @@ class TokenStream {
                     columns: columns, rows: rows, rowsAffected: rowsAffected),
               );
             } else if (rowsAffected > 0) {
-              // DML with no SELECT (INSERT/UPDATE/DELETE) — emit a rowsAffected-only result.
+              // DML without a SELECT returns only rowsAffected.
               _addResultSet(
                 results,
                 QueryResult(columns: [], rows: [], rowsAffected: rowsAffected),
@@ -289,8 +287,8 @@ class TokenStream {
             }
             if (errors.isNotEmpty) throw _buildError(errors);
 
-            // Cancel path: server may send a normal DONE for the aborted batch
-            // then a separate Attention ACK message — keep draining until ATTN.
+            // The aborted batch can end with a normal DONE before the separate
+            // Attention acknowledgement. Keep reading until ATTN arrives.
             if (_buf.attentionSent && !attnAck) {
               results.clear();
               columns = null;
@@ -300,7 +298,7 @@ class TokenStream {
               continue;
             }
 
-            // Attention ACK alone — cancelled query yields no result sets.
+            // A lone Attention acknowledgement carries no result sets.
             if (attnAck) return <QueryResult>[];
 
             return results;
@@ -312,13 +310,10 @@ class TokenStream {
     }
   }
 
-  /// Streams rows from the server response one at a time.
+  /// Streams the first result set as `(columns, row)` pairs.
   ///
-  /// Yields rows as they arrive from the network — useful for large result sets
-  /// where buffering all rows would be expensive. Only the first result set is
-  /// streamed; subsequent sets (from stored procedures) are drained and discarded.
-  ///
-  /// The stream emits `(columns, row)` pairs so callers always have schema info.
+  /// Rows arrive one at a time, so large results need no full-size buffer.
+  /// The parser reads and discards any later result sets.
   Stream<(List<ColumnMeta>, List<Object?>)> streamQueryResponse() async* {
     _clearReturnState();
     List<ColumnMeta>? columns;
@@ -342,7 +337,7 @@ class TokenStream {
             seenFirstSet = true;
             inFirstSet = true;
           } else {
-            inFirstSet = false; // second+ result set — drain without yielding
+            inFirstSet = false; // Drain later result sets without yielding rows.
           }
         case tokenRow:
           if (columns == null) throw StateError('ROW token before COLMETADATA');
@@ -397,9 +392,8 @@ class TokenStream {
   /// Drains tokens from the current (or next) response until Attention is ACKed
   /// or a final DONE arrives with [attentionSent] already clear.
   ///
-  /// Does not call [TdsBuffer.beginRead] first — caller must already be inside a
-  /// message (e.g. after a cancelled [streamQueryResponse]), or must beginRead
-  /// themselves before invoking this.
+  /// Start inside a message, for example after cancelling
+  /// [streamQueryResponse]. Otherwise call [TdsBuffer.beginRead] first.
   Future<void> drainUntilAttentionAck() async {
     List<ColumnMeta>? columns;
     var resultSetCount = 0;
@@ -459,7 +453,7 @@ class TokenStream {
     }
   }
 
-  // ── Token readers ──────────────────────────────────────────────────────────
+  // Token readers
 
   /// Applies ENVCHANGE side effects (txn descriptor, database callback).
   Future<void> _applyEnvChange() async {
@@ -471,10 +465,10 @@ class TokenStream {
 
   /// Builds the exception to throw when a response contains one or more errors.
   ///
-  /// SQL Server convention: the last error in the list is the "primary" one
-  /// (e.g. "Could not create constraint — see previous errors"), and earlier
-  /// errors give context. We surface the last as the main exception and attach
-  /// the full ordered list as [MssqlException.precedingErrors].
+  /// SQL Server reports the primary error last. Earlier errors can explain
+  /// why an operation failed, for example when creating a constraint.
+  /// For multiple errors, [MssqlException.precedingErrors] holds the full
+  /// list in the order SQL Server sent it.
   static MssqlException _buildError(List<MssqlException> errors) {
     final last = errors.last;
     if (errors.length == 1) return last;
@@ -564,7 +558,7 @@ class TokenStream {
     }
   }
 
-  /// Parses [tokenFedAuthInfo] body (size already unread — reads ULONG size).
+  /// Reads the ULONG size and body of [tokenFedAuthInfo].
   Future<FedAuthInfo> _readFedAuthInfo() async {
     final size = await _buf.readUint32LE();
     _buf.limits.checkTokenBytes(size, 'FEDAUTHINFO token');
@@ -614,7 +608,7 @@ class TokenStream {
         case fedAuthInfoSpn:
           spn = text;
         default:
-          // Unknown option — ignore (forward compatible).
+          // Skip unknown options for forward compatibility.
           break;
       }
     }
@@ -740,7 +734,7 @@ class TokenStream {
     onInfoMessage?.call(info);
   }
 
-  /// Parses INFO/ERROR body — go-mssqldb `parseInfo` / `parseError72`.
+  /// Parses an INFO or ERROR body (go-mssqldb `parseInfo` / `parseError72`).
   Future<MssqlInfoMessage> _readInfoOrErrorMessage() async {
     final length = await _buf.readUint16LE();
     final data = await _readTokenBytes(length, 'INFO/ERROR token');
@@ -782,7 +776,7 @@ class TokenStream {
     await _readTokenBytes(length, 'ORDER token');
   }
 
-  /// Reads a RETURNVALUE token (0xAC) — OUTPUT / return parameter.
+  /// Reads a RETURNVALUE token (0xAC) for an output or return parameter.
   ///
   /// Layout matches go-mssqldb `parseReturnValue` / ms-tds §2.2.7.15:
   /// ParamOrdinal, ParamName, Status, UserType, Flags, TypeInfo, Value.

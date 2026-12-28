@@ -31,7 +31,7 @@ class TypeInfo {
 
     // BYTELEN types (length prefix is 1 byte)
     if (_isByteLen(typeId)) {
-      // DATE has no extra bytes in COLMETADATA — size is always 3.
+      // DATE is always 3 bytes, so COLMETADATA omits the size.
       if (typeId == typeDateN) {
         return TypeInfo(typeId: typeId, size: 3);
       }
@@ -65,7 +65,7 @@ class TypeInfo {
 
     // LONGLEN types
     if (_isLongLen(typeId)) {
-      // XML and UDT have NO MaxLen field in COLMETADATA — only descriptor bytes.
+      // COLMETADATA for XML and UDT contains only descriptors and omits MaxLen.
       if (typeId == typeXml) {
         final schemaPresent = await buf.readUint8();
         if (schemaPresent == 1) {
@@ -315,7 +315,7 @@ class TypeInfo {
     }
 
     switch (baseTypeId) {
-      // ── No-metadata fixed-size types ────────────────────────────────────────
+      // Fixed-size types without metadata
       case typeGuid:
         _expectVariantLength(valueLen, 16, 'sql_variant GUID');
         final d = await _readValueBytes(buf, valueLen, 'sql_variant GUID');
@@ -367,7 +367,7 @@ class TypeInfo {
         final d = await _readValueBytes(buf, 3, 'sql_variant DATE');
         final days = d[0] | (d[1] << 8) | (d[2] << 16);
         return DateTime.utc(1, 1, 1).add(Duration(days: days));
-      // ── 1 metadata byte: scale ───────────────────────────────────────────────
+      // One byte for the scale
       case typeTimeN:
         final scale = await buf.readUint8();
         _expectVariantLength(valueLen, _timeByteLen(scale), 'sql_variant TIME');
@@ -403,12 +403,12 @@ class TypeInfo {
         final base = DateTime.utc(1, 1, 1).add(Duration(days: days));
         return DateTime.utc(base.year, base.month, base.day, time.hour,
             time.minute, time.second, time.millisecond, time.microsecond);
-      // ── 2 metadata bytes: max-length (ignored) ───────────────────────────────
+      // Two bytes for the maximum length (ignored)
       case typeBigVarBin:
       case typeBigBinary:
-        await buf.readUint16LE(); // max length — not needed
+        await buf.readUint16LE(); // skip maximum length
         return await _readValueBytes(buf, valueLen, 'sql_variant binary');
-      // ── 2 metadata bytes: precision + scale ──────────────────────────────────
+      // Two bytes for precision and scale
       case typeDecimalN:
       case typeNumericN:
         final prec = await buf.readUint8();
@@ -420,7 +420,7 @@ class TypeInfo {
           precision: prec,
           asNumeric: baseTypeId == typeNumericN,
         );
-      // ── 7 metadata bytes: 5-byte collation + 2-byte max-length ───────────────
+      // Five bytes for collation and two for maximum length
       case typeBigVarChar:
       case typeBigChar:
         await buf.readBytes(5); // collation (skip)
@@ -435,7 +435,7 @@ class TypeInfo {
         final d = await _readValueBytes(buf, valueLen, 'sql_variant nvarchar');
         return _decodeUtf16Le(d, 'sql_variant nvarchar');
       default:
-        // Unrecognised inner type — consume bytes and return null.
+        // Consume the unknown inner value before returning null.
         if (valueLen > 0) {
           await _readValueBytes(buf, valueLen, 'sql_variant unknown value');
         }
@@ -477,7 +477,7 @@ class TypeInfo {
     return data;
   }
 
-  // ── Decoding helpers ───────────────────────────────────────────────────────
+  // Decoding helpers
 
   static void _expectLength(Uint8List data, int expected, String context) {
     if (data.length != expected) {
@@ -595,7 +595,7 @@ class TypeInfo {
     return buf.readBytes(length);
   }
 
-  // ── Type classification ────────────────────────────────────────────────────
+  // Type classification
 
   static bool _isFixedLen(int t) => const {
         typeNull,

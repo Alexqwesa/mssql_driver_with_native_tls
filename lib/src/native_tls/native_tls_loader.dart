@@ -9,17 +9,19 @@ import 'native_tls_asset.dart';
 
 DynamicLibrary? _loaded;
 
-/// Loads the optional native TLS helper only for encrypted connections, once per isolate.
+/// Loads the TLS helper on the first encrypted connection in each isolate.
 ///
-/// Resolution order:
-/// 1. `MSSQL_TLS_LIBRARY` absolute path override
-/// 2. Code asset registered by `hook/build.dart` ([nativeTlsAssetId]). On Windows, in `dart run` / `dart test`
-///    runs, from a private copy ([privateNativeTlsCopy]) instead of the file the Dart tool bundled: every
-///    `dart run` / `dart test` of the package replaces that file, and Windows cannot replace a loaded DLL, so a
-///    second command would fail while a first one (a running server) has it loaded.
-/// 3. Apple framework embedded beside the application executable
-/// 4. Platform linker name (bundled app library, or `PATH` / cwd)
-/// 5. Checked-out desktop helper under `native/bin/...` or `dist/macos/...`
+/// The loader tries these locations in order.
+///
+/// 1. The absolute path in `MSSQL_TLS_LIBRARY`
+/// 2. The code asset registered by `hook/build.dart` ([nativeTlsAssetId])
+/// 3. The Apple framework beside the application executable
+/// 4. The platform linker name (bundled library, `PATH`, or working directory)
+/// 5. A local desktop build under `native/bin/...` or `dist/macos/...`
+///
+/// On Windows, `dart run` and `dart test` replace the bundled DLL each time.
+/// Windows locks loaded DLLs, so the loader uses [privateNativeTlsCopy] to
+/// let a second command run while the first still uses the helper.
 DynamicLibrary loadMssqlTls() => _loaded ??= _loadMssqlTls();
 
 DynamicLibrary _loadMssqlTls() {
@@ -74,8 +76,9 @@ DynamicLibrary _loadMssqlTls() {
   );
 }
 
-/// The helper as the Dart tool bundled it for a `dart run` / `dart test` run, loaded from a private copy; null
-/// when this is not such a run (a compiled or Flutter app) or anything fails (then the code asset is loaded).
+/// Opens a private copy of the DLL bundled by `dart run` or `dart test`.
+/// Returns null for compiled or Flutter apps and on failure so the loader
+/// can try the code asset directly.
 DynamicLibrary? _privateCopyOfBundledAsset() {
   try {
     final packageConfig = Isolate.packageConfigSync;
@@ -94,9 +97,10 @@ DynamicLibrary? _privateCopyOfBundledAsset() {
   }
 }
 
-/// The file that the native-assets mapping of a `dart run` / `dart test` run (`.dart_tool/native_assets.yaml`,
-/// written by the Dart tool) gives for [assetId] on [target] (`Abi.current()`, e.g. `windows_x64`); null when it
-/// has none.
+/// Looks up [assetId] for [target] in `.dart_tool/native_assets.yaml`.
+///
+/// For `dart run` and `dart test`, Dart records the file by ABI
+/// (`Abi.current()`, e.g. `windows_x64`). Returns null if no path matches.
 String? nativeAssetPathFromMapping(
   String mapping, {
   required String target,
@@ -123,10 +127,12 @@ String? nativeAssetPathFromMapping(
   return null;
 }
 
-/// Copies [source] to `<temp>/mssql_driver_with_native_tls/<SHA-256 of its content>/` (temp: [root], default
-/// the user's temporary directory) unless that copy exists, and returns the copy's path. Named by content:
-/// processes share a copy, a changed helper gets a new folder, and an existing copy is never written again, so
-/// none is replaced while a process has it loaded.
+/// Returns the path to a private copy of [source], creating it if needed.
+///
+/// The copy lives in `<temp>/mssql_driver_with_native_tls/<SHA-256 of its content>/`.
+/// [root] defaults to the user's temporary directory. Processes share copies
+/// with the same hash. A changed helper gets a new directory so a running
+/// process can keep the old DLL open.
 String privateNativeTlsCopy(File source, {Directory? root}) {
   final sep = Platform.pathSeparator;
   final bytes = source.readAsBytesSync();

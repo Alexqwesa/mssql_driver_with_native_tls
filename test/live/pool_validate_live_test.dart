@@ -3,12 +3,9 @@ import 'live_test_gate.dart';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-/// Live pool validate-on-acquire against Docker SQL Edge (LAN half-open sockets).
-///
-/// Kills a pooled session from another connection, then verifies acquire
-/// discards the dead connection and returns a working one.
-///
-/// Requires `dart-mssql` on 127.0.0.1:14330. Skips when unreachable.
+/// Simulates a half-open socket by killing an idle session from another
+/// connection. With validation enabled, acquire must replace the dead session.
+/// Live cases skip if the configured server is unreachable.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;
@@ -105,8 +102,8 @@ void main() {
     // Give the server a moment to tear down the session / TCP.
     await Future<void>.delayed(const Duration(milliseconds: 500));
 
-    // Acquire must not hand back a dead session (validate probes SELECT 1).
-    // SPID numbers can be recycled — only assert the connection works.
+    // The pool probes with SELECT 1. SQL Server can reuse a SPID, so
+    // check that the new session works without comparing IDs.
     final fresh = await pool.acquire();
     try {
       expect(fresh.isOpen, isTrue);

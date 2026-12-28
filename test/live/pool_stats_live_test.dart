@@ -5,9 +5,8 @@ import 'dart:async';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-/// Live pool stats / events against Docker SQL Edge.
-///
-/// Requires `dart-mssql` on 127.0.0.1:14330. Skips when unreachable.
+/// Checks pool statistics and events against the configured SQL Server.
+/// Live cases skip if the configured server is unreachable.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;
@@ -124,7 +123,7 @@ void main() {
     expect(pool.stats.acquired, greaterThanOrEqualTo(2));
     expect(pool.pending, equals(0));
 
-    // Still holding [handed] at max=1 — force timeout.
+    // Holding [handed] occupies the only slot and forces a timeout.
     await expectLater(pool.acquire(), throwsA(isA<MssqlException>()));
     expect(pool.stats.acquireTimeouts, equals(1));
     await pool.release(handed);

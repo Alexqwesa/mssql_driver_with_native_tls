@@ -6,8 +6,8 @@ import 'tds/constants.dart';
 /// - `host` / `host,1433`
 /// - `host\INSTANCE` / `host\INSTANCE,15001`
 ///
-/// [shouldResolvePort] is true when an instance name is present and no
-/// explicit port was given — the caller should query SQL Browser (UDP 1434).
+/// When a named instance has no explicit port, [shouldResolvePort] is true.
+/// Ask SQL Browser for the port over UDP 1434.
 class ServerEndpoint {
   final String host;
   final int port;
@@ -25,8 +25,8 @@ class ServerEndpoint {
 
   /// Parses [input] and merges optional [port] / [instanceName] overrides.
   ///
-  /// Explicit ports win: `host\INST,15001`, or a non-default [port] argument,
-  /// both disable Browser lookup.
+  /// An explicit port in `host\INST,15001` or a non-default [port] argument
+  /// skips SQL Browser lookup.
   factory ServerEndpoint.parse(
     String input, {
     int port = defaultPort,

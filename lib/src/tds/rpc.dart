@@ -17,8 +17,10 @@ class RpcRequest {
   static const int _fByRefValue = 0x01;
 
   /// Sends [sql] as a direct SQL batch (packSQLBatch) without sp_executesql.
-  /// Use for parameterless statements, especially DDL — temp tables created
-  /// inside sp_executesql are scoped to that call, not the session.
+  ///
+  /// Use this for parameterless statements, especially DDL. A temporary table
+  /// created inside sp_executesql lasts only for that call. A direct batch
+  /// keeps it available for the session.
   static Future<void> sendBatch(TdsBuffer buf, String sql) async {
     buf.beginPacket(packSQLBatch);
     _writeAllHeaders(buf);
@@ -59,7 +61,7 @@ class RpcRequest {
   ) async {
     buf.beginPacket(packRPCRequest);
 
-    // ALL_HEADERS (ms-tds §2.2.5.3) – required from TDS 7.2+
+    // TDS 7.2 and later require ALL_HEADERS (ms-tds §2.2.5.3).
     _writeAllHeaders(buf);
 
     // ProcIDSwitch: 0xFFFF + uint16 proc ID
@@ -73,7 +75,7 @@ class RpcRequest {
     _writeNVarCharParam(buf, '', sql, isOutput: false);
 
     if (parameters.isNotEmpty) {
-      // Parameter 2: @params (nvarchar, input) – type declaration string
+      // Parameter 2, @params, declares the parameter types (nvarchar input).
       final paramDecl = _buildParamDecl(parameters);
       _writeNVarCharParam(buf, '', paramDecl, isOutput: false);
 
@@ -86,7 +88,7 @@ class RpcRequest {
     await buf.finishPacket(packRPCRequest);
   }
 
-  // ── Helpers ────────────────────────────────────────────────────────────────
+  // Helpers
 
   static void _writeAllHeaders(TdsBuffer buf) {
     const headerDataLen = 18;
@@ -448,7 +450,7 @@ class RpcRequest {
     buf.writeBytes(bytes);
   }
 
-  /// `varchar` / typeBigVarChar (go-mssqldb VarChar) — Latin-1, not UCS-2.
+  /// Encodes `varchar` as Latin-1 (typeBigVarChar, go-mssqldb VarChar).
   static void _writeVarCharParam(TdsBuffer buf, MssqlVarchar v) {
     final valueBytes = Uint8List.fromList(v.toWireBytes());
     final isMax = v.max || valueBytes.length > 8000;
@@ -468,7 +470,7 @@ class RpcRequest {
     }
   }
 
-  /// `date` / typeDateN — 3-byte days since 0001-01-01.
+  /// Encodes `date` as a 3-byte day count since 0001-01-01 (typeDateN).
   static void _writeDateParam(TdsBuffer buf, MssqlDate d) {
     final days = d.daysSinceYear1;
     buf.writeByte(typeDateN);
@@ -478,7 +480,7 @@ class RpcRequest {
     buf.writeByte((days >> 16) & 0xFF);
   }
 
-  /// `time(s)` / typeTimeN — scale + time ticks (no date).
+  /// Encodes `time(s)` as a scale and tick count without a date (typeTimeN).
   static void _writeTimeParam(TdsBuffer buf, MssqlTime t) {
     final scale = t.scale.clamp(0, 7);
     final dt = DateTime.utc(
@@ -614,7 +616,7 @@ class RpcRequest {
     buf.writeUint32LE(plpTerminator);
   }
 
-  /// `xml` / typeXml — schemaPresent=0 + UCS-2 PLP (ms-tds XMLTYPE).
+  /// Encodes `xml` as UCS-2 PLP with schemaPresent=0 (typeXml, ms-tds XMLTYPE).
   static void _writeXmlParam(TdsBuffer buf, MssqlXml v) {
     final valueBytes = _ucs2(v.value);
     buf.writeByte(typeXml);
@@ -663,7 +665,7 @@ class RpcRequest {
     buf.writeBytes(valueBytes);
   }
 
-  /// `nchar(n)` — fixed MaxLen, space-padded UCS-2.
+  /// Pads `nchar(n)` UCS-2 text with spaces to the fixed MaxLen.
   static void _writeNCharParam(TdsBuffer buf, MssqlNChar v) {
     final valueBytes = _ucs2(v.padded);
     buf.writeByte(typeNChar);
@@ -673,7 +675,7 @@ class RpcRequest {
     buf.writeBytes(valueBytes);
   }
 
-  /// `binary(n)` / rowversion — typeBigBinary, fixed MaxLen, zero-padded.
+  /// Pads `binary(n)` and rowversion with zeros to MaxLen (typeBigBinary).
   static void _writeFixedBinaryParam(TdsBuffer buf, Uint8List data) {
     buf.writeByte(typeBigBinary);
     buf.writeUint16LE(data.length);

@@ -5,8 +5,8 @@ import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'live_test_config.dart';
 import 'live_test_gate.dart';
 
-// Targeted tests to cover specific uncovered branches identified by lcov.
-// Each group is annotated with which source lines it exercises.
+// Exercises login and query tokens, type decoding, and pool behavior
+// that lcov flagged as untested.
 
 final _config = liveTestConfig;
 String get _host => _config.host;
@@ -41,8 +41,7 @@ MssqlPool openPool({int max = 3, Duration? acquireTimeout}) => MssqlPool(
 
 void main() {
   if (!beginLiveSuite()) return;
-  // ── Login error path (token_stream.dart:81-82) ────────────────────────────
-  // Wrong credentials → server sends tokenError during login response.
+  // Invalid credentials trigger tokenError during login.
 
   group('login error', () {
     test('wrong password throws MssqlException', () async {
@@ -76,8 +75,7 @@ void main() {
     });
   });
 
-  // ── INFO token in query response (token_stream.dart:159) ─────────────────
-  // PRINT statements send tokenInfo (0xAB) before the result.
+  // PRINT sends tokenInfo (0xAB) before the query result.
 
   group('tokenInfo in query response', () {
     late MssqlConnection conn;
@@ -96,7 +94,7 @@ void main() {
     });
   });
 
-  // ── tokenInfo in queryStream (token_stream.dart:232) ─────────────────────
+  // INFO tokens in queryStream
 
   group('tokenInfo in queryStream', () {
     late MssqlConnection conn;
@@ -113,7 +111,6 @@ void main() {
     });
   });
 
-  // ── envChange in queryStream (token_stream.dart:226) ──────────────────────
   // BEGIN TRANSACTION sends an envChange token inside the response stream.
 
   group('envChange in queryStream', () {
@@ -132,8 +129,7 @@ void main() {
     });
   });
 
-  // ── NUMERIC type (type_info.dart:213) ────────────────────────────────────
-  // typeNumericN is the case label just before return _decodeDecimal().
+  // The typeNumericN case uses _decodeDecimal() for NUMERIC values.
 
   group('numeric type', () {
     late MssqlConnection conn;
@@ -157,7 +153,7 @@ void main() {
     });
   });
 
-  // ── Pool acquire timeout (pool.dart:128-132) ──────────────────────────────
+  // Pool acquire timeout
 
   group('pool acquire timeout', () {
     test('acquire timeout throws MssqlException when pool full', () async {
@@ -165,7 +161,7 @@ void main() {
           openPool(max: 1, acquireTimeout: const Duration(milliseconds: 200));
       final conn = await pool.acquire();
       try {
-        // Pool is full; next acquire must timeout.
+        // The next acquire must time out because the pool is full.
         await expectLater(
           pool.acquire(),
           throwsA(isA<MssqlException>()
@@ -178,8 +174,7 @@ void main() {
     });
   });
 
-  // ── Pool pending handoff (pool.dart:151-153) ──────────────────────────────
-  // release() should directly hand a connection to the next pending waiter.
+  // release() should hand the connection directly to the next waiter.
 
   group('pool pending handoff', () {
     test('release hands off to pending waiter directly', () async {
@@ -189,7 +184,7 @@ void main() {
       // Queue a second acquire while pool is at capacity.
       final pending = pool.acquire();
 
-      // Release triggers the handoff path (pool.dart:151-153).
+      // Release the only connection to unblock the waiting caller.
       await pool.release(conn);
 
       final conn2 = await pending;
@@ -199,8 +194,7 @@ void main() {
     });
   });
 
-  // ── Pool dead idle connection (pool.dart:103) ─────────────────────────────
-  // If a connection dies while idle, acquire() must skip it and create a new one.
+  // acquire() must replace connections that die while idle.
 
   group('pool dead idle connection', () {
     test('pool creates new connection when idle one is dead', () async {
@@ -209,7 +203,7 @@ void main() {
       final conn = await pool.acquire();
       await pool.release(conn); // conn is alive and goes to idle list
 
-      // Close the connection directly — it's now dead in the idle list.
+      // Close the connection while the pool still lists it as idle.
       await conn.close();
 
       // acquire() should detect isOpen=false and open a fresh connection.
@@ -222,7 +216,7 @@ void main() {
     });
   });
 
-  // ── pool.queryStream (covers pool stream delegation) ─────────────────────
+  // Streaming through pool.queryStream
 
   group('pool queryStream', () {
     late MssqlPool pool;
@@ -239,15 +233,14 @@ void main() {
     });
   });
 
-  // ── Large VARCHAR(MAX) via PLP (type_info.dart:290-291) ──────────────────
-  // BigVarChar returned through PLP path returns String via fromCharCodes(data).
+  // The PLP path decodes VARCHAR(MAX) with String.fromCharCodes(data).
 
   group('VARCHAR(MAX) large content', () {
     late MssqlConnection conn;
     setUpAll(() async {
       conn = await openConn();
       await conn.execute('CREATE TABLE #vmax_t (v VARCHAR(MAX))');
-      // 5000 'A' chars — spans PLP chunks and triggers BigVarChar PLP path.
+      // Use 5000 'A' characters to exercise the BigVarChar PLP path.
       await conn.execute(
           "INSERT INTO #vmax_t VALUES (REPLICATE(CAST('A' AS varchar(max)), 5000))");
     });
@@ -264,7 +257,7 @@ void main() {
     });
   });
 
-  // ── Error in queryStream (token_stream.dart:234-235) ─────────────────────
+  // Errors in queryStream
 
   group('error in queryStream', () {
     test('queryStream propagates server error', () async {

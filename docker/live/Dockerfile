@@ -6,9 +6,8 @@ LABEL org.mssql.dart.live.revision=${MSSQL_LIVE_REVISION}
 
 USER root
 
-# Place TLS material under /var/opt/mssql. Do not use
-# /etc/ssl/private — that directory is typically mode 700 root:root, so the
-# mssql user cannot traverse it even when the key file itself is chowned.
+# Keep TLS files under /var/opt/mssql. The mssql user typically can't
+# traverse /etc/ssl/private (mode 700, root:root) even if it owns the key.
 RUN mkdir -p /var/opt/mssql/certs
 
 COPY docker/live/certs/server.key /var/opt/mssql/certs/mssql-live.key

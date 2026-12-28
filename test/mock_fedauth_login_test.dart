@@ -273,9 +273,8 @@ void main() {
     const accessToken = 'adal-access-token';
 
     final serverDone = () async {
-      // Client may send PreLogin first in full flows; here we only drive login
-      // response tokens after Login7 was already "sent" conceptually — feed
-      // FEDAUTHINFO then wait for FEDAUTHTOKEN, then LOGINACK.
+      // Start after LOGIN7. Send FEDAUTHINFO, wait for FEDAUTHTOKEN, then
+      // send LOGINACK. This test skips the earlier PRELOGIN exchange.
       pair.server.add(tdsPacket(
         type: packReply,
         body: _fedAuthInfoToken(stsUrl: sts, serverSpn: spn),

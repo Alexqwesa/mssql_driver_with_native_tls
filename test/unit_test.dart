@@ -3,11 +3,10 @@ import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:mssql_driver_with_native_tls/src/tds/token_stream.dart';
 import 'package:mssql_driver_with_native_tls/src/tds/type_info.dart';
 
-// Pure unit tests — no live SQL Server required.
-// Exercises result.dart and exception.dart APIs directly.
+// Tests result.dart and exception.dart directly without SQL Server.
 
 void main() {
-  // ── MssqlException ────────────────────────────────────────────────────────
+  // MssqlException
 
   group('MssqlException', () {
     test('toString includes error code and message', () {
@@ -34,7 +33,7 @@ void main() {
     });
   });
 
-  // ── MssqlRow ──────────────────────────────────────────────────────────────
+  // MssqlRow
 
   group('MssqlRow', () {
     late MssqlRow row;
@@ -121,7 +120,7 @@ void main() {
     });
   });
 
-  // ── MssqlResult ───────────────────────────────────────────────────────────
+  // MssqlResult
 
   group('MssqlResult', () {
     late MssqlResult emptyResult;
@@ -189,7 +188,7 @@ void main() {
     });
   });
 
-  // ── MssqlMultiResult ──────────────────────────────────────────────────────
+  // MssqlMultiResult
 
   group('MssqlMultiResult', () {
     late MssqlMultiResult multi;
@@ -253,7 +252,7 @@ void main() {
     });
   });
 
-  // ── ColumnMeta ────────────────────────────────────────────────────────────
+  // ColumnMeta
 
   group('ColumnMeta', () {
     test('nullable flag from flags bit 0', () {

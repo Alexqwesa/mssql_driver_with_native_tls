@@ -3,9 +3,9 @@ import 'live_test_gate.dart';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-/// Live USE / ENVCHANGE + TDS RESETCONNECTION pool reset.
-///
-/// Requires `dart-mssql` on 127.0.0.1:14330. Skips when unreachable.
+/// Checks how USE and ENVCHANGE affect the pooled database before and
+/// after TDS RESETCONNECTION.
+/// Live cases skip if the configured server is unreachable.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;

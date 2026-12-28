@@ -10,11 +10,11 @@ import 'helpers/tds_socket.dart';
 /// Protocol unit tests for [TdsBuffer].
 ///
 /// Sources:
-/// - microsoft/go-mssqldb `buf_test.go` — write framing, header validation,
-///   multi-packet uint16/32/64 reads
-/// - kartikey321/mssql-dart PR #3 — leftover-byte discard when multi-byte reads
-///   straddle TDS packet boundaries (regression cases below)
-/// - Tedious `test/unit/packet-test.ts` — packet header / EOM patterns
+/// - microsoft/go-mssqldb `buf_test.go` covers write framing, header
+///   validation, and multi-packet uint16/32/64 reads.
+/// - kartikey321/mssql-dart PR #3 covers the loss of unread bytes when
+///   multi-byte reads cross a TDS packet boundary.
+/// - Tedious `test/unit/packet-test.ts` covers packet headers and EOM.
 void main() {
   test('cleartext transport prioritizes urgent queued packets', () async {
     final pair = await TdsSocketPair.open();
@@ -410,7 +410,7 @@ void main() {
   });
 
   group('TdsBuffer Attention packet', () {
-    // ms-tds §2.2.1.7 Attention; go-mssqldb sendAttention — empty body, type 6
+    // Attention has type 6 and an empty body (ms-tds §2.2.1.7, go-mssqldb sendAttention).
     test('empty Attention packet is header-only EOM', () async {
       final pair = await TdsSocketPair.open();
       addTearDown(pair.close);

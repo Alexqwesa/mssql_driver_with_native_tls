@@ -7,11 +7,11 @@ import 'package:async/async.dart';
 
 import 'native_tls_engine.dart';
 
-/// Post-handshake TLS transport backed by one serialized memory-BIO owner.
+/// Runs all post-handshake TLS reads and writes through one state machine.
 ///
-/// OpenSSL permits a write to need inbound TLS records. Consequently, reads and
-/// writes must be progressed by one state machine: an Attention write cannot
-/// await peer input while a separate task owns [NativeTlsDriver.feedEncrypted].
+/// OpenSSL may need incoming records to finish a write. If another task
+/// controlled [NativeTlsDriver.feedEncrypted], an Attention write could
+/// wait indefinitely for that input.
 final class NativeTlsTransport {
   static const _ok = 0;
   static const _wantInput = 1;
@@ -134,9 +134,9 @@ final class NativeTlsTransport {
     _runner = Future.microtask(_run).whenComplete(() {
       _runner = null;
       _signalReader();
-      // Input can arrive in the tiny gap while the previous runner is still
-      // completing. Writes can be queued in the same gap after their previous
-      // completer fires. Schedule either kind of work so neither is stranded.
+      // Input or another write can arrive while the previous runner is
+      // finishing, after a write completer fires. Reschedule any queued work
+      // so it doesn't wait for another event.
       if (!_closed &&
           (_drainRequested ||
               _ended ||
@@ -187,9 +187,9 @@ final class NativeTlsTransport {
           if (_closed) return;
           _emitPlaintext();
           if (_closed) return;
-          // A memory-BIO write may report WANT_READ before the ciphertext it
-          // produced is flushed. Retry once after that local progress; later
-          // WANT_READ states wait for the reader to queue peer records.
+          // A memory-BIO write can return WANT_READ with ciphertext still
+          // waiting to flush. Retry once after flushing it, then wait for
+          // peer records if OpenSSL still reports WANT_READ.
           if (code == _wantInput || code == _wantOutput) {
             code = _engine.retryWrite();
             await _flushCiphertext();

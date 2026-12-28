@@ -170,7 +170,7 @@ void main() {
       final challenge = NtlmChallenge.parse(type2);
       final expected = ntlm.authenticateMessage(
         challenge,
-        // Can't match random client challenge — just check Type 3 shape above.
+        // The client challenge is random, so check the Type 3 layout only.
       );
       expect(sspiPkt.length, greaterThan(64));
       expect(expected.length, greaterThan(64));

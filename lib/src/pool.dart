@@ -16,8 +16,8 @@ class MssqlPoolConfig {
   final String host;
   final int port;
 
-  /// Optional named instance (`SQLEXPRESS`, etc.). Also parsed from
-  /// `host\INSTANCE` / `host\INSTANCE,port` in [host].
+  /// Named instance, such as `SQLEXPRESS`. The driver also accepts
+  /// `host\INSTANCE` or `host\INSTANCE,port` in [host].
   final String? instanceName;
   final String user;
   final String password;
@@ -42,13 +42,12 @@ class MssqlPoolConfig {
   /// Optional caps for server-controlled token and value lengths.
   final MssqlProtocolLimits protocolLimits;
 
-  /// When non-null, [MssqlPool] opens connections via
-  /// [MssqlConnection.connectAzureAd] (FedAuth). Takes precedence over
-  /// [ntlmDomain] and SQL auth.
+  /// If set, [MssqlPool] uses [MssqlConnection.connectAzureAd] (FedAuth).
+  /// This takes precedence over [ntlmDomain] and SQL authentication.
   final AzureAdAuth? azureAdAuth;
 
-  /// When non-null (and [azureAdAuth] is null), [MssqlPool] opens connections
-  /// via [MssqlConnection.connectNtlm] (Windows SSPI / NTLMv2).
+  /// NTLM domain for [MssqlConnection.connectNtlm] (Windows SSPI / NTLMv2).
+  /// The pool uses it only when [azureAdAuth] is null.
   final String? ntlmDomain;
 
   /// Optional workstation name for NTLM (used only when [ntlmDomain] is set).
@@ -57,23 +56,23 @@ class MssqlPoolConfig {
   /// Minimum number of idle connections to keep open (default 0).
   final int min;
 
-  /// Maximum number of total connections (default 10).
+  /// Maximum number of open connections, including idle ones (default 10).
   final int max;
 
   /// Close idle connections that have been unused for this duration (default 30s).
   final Duration idleTimeout;
 
-  /// Throw [MssqlException] if a connection cannot be acquired within this duration (default 15s).
+  /// How long to wait for a free connection before throwing [MssqlException]
+  /// (default 15 seconds).
   final Duration acquireTimeout;
 
-  /// When true (default), idle connections are probed with `SELECT 1` before
-  /// reuse so half-open LAN sockets (server KILL, reboot, firewall) are
-  /// discarded instead of handed to callers.
+  /// By default, the pool runs `SELECT 1` before reusing an idle connection.
+  /// It discards sockets left half-open by a server KILL, reboot, or firewall.
   final bool validateOnAcquire;
 
-  /// When true (default), [MssqlPool.release] runs [MssqlConnection.resetSession]
-  /// (TDS RESETCONNECTION) so temp tables / `SET` options / `USE` from the
-  /// previous borrower do not leak to the next acquire.
+  /// By default, [MssqlPool.release] calls [MssqlConnection.resetSession]
+  /// (TDS RESETCONNECTION) to clear temporary tables, `SET` options, and
+  /// database changes from `USE` before the next borrower takes the connection.
   final bool resetOnRelease;
 
   /// Extra connect attempts on transient failure (default `2`). See
@@ -87,10 +86,11 @@ class MssqlPoolConfig {
   final String? failoverPartner;
   final int? failoverPort;
 
-  /// Parallel-dial all DNS A/AAAA records (AG multi-subnet listeners).
+  /// Try all DNS A and AAAA addresses in parallel for multi-subnet listeners.
   final bool multiSubnetFailover;
 
-  /// TCP keepalive (go-mssqldb default 30s). [Duration.zero] disables.
+  /// TCP keepalive interval (30 seconds as in go-mssqldb).
+  /// Use [Duration.zero] to disable it.
   final Duration keepAlive;
 
   /// Batch run after each new connection login and after [resetSession]
@@ -100,8 +100,8 @@ class MssqlPoolConfig {
   /// Optional INFO token handler applied to every pooled connection.
   final void Function(MssqlInfoMessage info)? onInfoMessage;
 
-  /// Optional pool lifecycle observer (acquire/release/create/…); see
-  /// [MssqlPoolEvent]. Also assignable on [MssqlPool.onEvent] after construct.
+  /// Receives a [MssqlPoolEvent] when the pool creates, lends, or takes back
+  /// connections. You can also set [MssqlPool.onEvent] after creating the pool.
   final void Function(MssqlPoolEvent event)? onPoolEvent;
 
   const MssqlPoolConfig({
@@ -141,10 +141,10 @@ class MssqlPoolConfig {
     this.onPoolEvent,
   });
 
-  /// Builds pool config from an ADO.NET / `sqlserver://` connection string.
+  /// Builds a pool configuration from an ADO.NET string or `sqlserver://` URL.
   ///
-  /// Pool sizing knobs ([min], [max], …) are not part of the string — pass
-  /// them here. NTLM is used when the string has `DOMAIN\user`.
+  /// Pass pool settings such as [min] and [max] separately. A username in
+  /// `DOMAIN\user` form selects NTLM.
   factory MssqlPoolConfig.fromConnectionString(
     String connectionString, {
     int min = 0,
@@ -234,8 +234,8 @@ class MssqlPoolConfig {
 
   /// Pool config that opens connections with Azure AD (FedAuth).
   ///
-  /// [encrypt] is always true (Azure AD requires TLS). [user]/[password] are
-  /// unused placeholders for the shared config shape.
+  /// Azure AD requires TLS, so [encrypt] is always true. The shared
+  /// configuration includes [user] and [password], but FedAuth ignores them.
   factory MssqlPoolConfig.azureAd({
     required String host,
     int port = 1433,
@@ -377,15 +377,15 @@ class MssqlPoolConfig {
   }
 }
 
-/// Snapshot of [MssqlPool] sizing + lifetime counters (node-mssql / tarn style).
+/// Current [MssqlPool] size and lifetime counters (node-mssql / tarn style).
 ///
-/// [total] = [idle] + [inUse]. [pending] is waiters blocked on [MssqlPool.acquire]
-/// when the pool is at [max].
+/// [total] is the sum of [idle] and [inUse]. When the pool reaches [max],
+/// [pending] counts callers waiting for [MssqlPool.acquire].
 class MssqlPoolStats {
   /// Open connections (idle + borrowed).
   final int total;
 
-  /// Connections sitting in the idle list.
+  /// Idle connections available for reuse.
   final int idle;
 
   /// Connections currently checked out (`total - idle`).
@@ -397,10 +397,10 @@ class MssqlPoolStats {
   /// Configured [MssqlPoolConfig.max].
   final int max;
 
-  /// Successful new TCP/login opens.
+  /// Connections that completed TCP setup and login.
   final int created;
 
-  /// Connections removed (reap, validate fail, reset fail, discard, close).
+  /// Connections closed after an idle timeout, failed check, discard, or shutdown.
   final int destroyed;
 
   /// Successful [MssqlPool.acquire] completions (including waiter handoff).
@@ -475,14 +475,13 @@ class _IdleEntry {
   _IdleEntry(this.connection) : idleSince = DateTime.now();
 }
 
-/// A pool of [MssqlConnection]s.
+/// A pool of [MssqlConnection] instances.
 ///
-/// Mirrors the node-mssql / tarn pattern:
-/// - [min] idle connections are kept alive.
-/// - [max] caps total open connections.
-/// - Callers that exceed [max] are queued until a connection is released.
-/// - Idle connections older than [idleTimeout] are closed.
-/// - [stats] / [onEvent] expose sizing + lifetime counters for LAN ops.
+/// Like node-mssql / tarn, the pool keeps [min] idle connections and caps
+/// the total at [max]. When all connections are busy at that limit, callers
+/// wait for a release. The pool closes excess idle connections after
+/// [idleTimeout]. Use [stats] for current counts and lifetime totals, and
+/// [onEvent] for lifecycle changes.
 ///
 /// ```dart
 /// final pool = MssqlPool(MssqlPoolConfig(
@@ -496,10 +495,9 @@ class _IdleEntry {
 /// await pool.close();
 /// ```
 ///
-/// Auth variants:
-/// - SQL: default [MssqlPoolConfig] constructor
-/// - Azure AD: [MssqlPoolConfig.azureAd]
-/// - Windows NTLM: [MssqlPoolConfig.ntlm] (domain-joined SQL that accepts SSPI)
+/// Use [MssqlPoolConfig] for SQL authentication, [MssqlPoolConfig.azureAd]
+/// for Azure AD, or [MssqlPoolConfig.ntlm] for a domain-joined SQL Server
+/// that accepts Windows SSPI.
 class MssqlPool {
   final MssqlPoolConfig config;
 
@@ -517,12 +515,12 @@ class MssqlPool {
   int _validationFailures = 0;
   int _resetFailures = 0;
 
-  /// Optional lifecycle observer; seeded from [MssqlPoolConfig.onPoolEvent].
+  /// Receives pool events. Defaults to [MssqlPoolConfig.onPoolEvent].
   void Function(MssqlPoolEvent event)? onEvent;
 
   MssqlPool(this.config) : onEvent = config.onPoolEvent;
 
-  /// Current sizing + lifetime counters (safe to call anytime).
+  /// Current pool size and lifetime counters, available at any time.
   MssqlPoolStats get stats => MssqlPoolStats(
         total: _total,
         idle: _idle.length,
@@ -563,12 +561,12 @@ class MssqlPool {
 
   /// Acquires a connection from the pool.
   ///
-  /// Returns immediately if an idle connection is available or total < max.
-  /// Otherwise queues the caller until a connection is released.
-  /// Throws [MssqlException] if [config.acquireTimeout] is exceeded.
+  /// The pool reuses an idle connection or opens one if it's below capacity.
+  /// With [MssqlPoolConfig.validateOnAcquire] enabled, it checks idle
+  /// connections before reuse and replaces dead ones.
   ///
-  /// When [MssqlPoolConfig.validateOnAcquire] is true, idle connections are
-  /// probed before reuse; dead ones are discarded and replaced.
+  /// At capacity, callers wait for a connection. Throws [MssqlException] if
+  /// the wait exceeds [config.acquireTimeout].
   Future<MssqlConnection> acquire() async {
     if (_closed) throw StateError('Pool is closed');
 
@@ -604,7 +602,7 @@ class MssqlPool {
       try {
         final conn = await _openConnection();
         if (_closed) {
-          // Pool was closed while we were connecting — discard the new connection.
+          // The pool closed while the connection was opening.
           unawaited(conn.close());
           _accountDestroyed();
           reserved = false;
@@ -615,13 +613,13 @@ class MssqlPool {
         _noteAcquired();
         return conn;
       } catch (_) {
-        // Failed open: undo the reservation (not a destroy — never opened).
+        // Release the reservation. A failed open doesn't count as a destroy.
         if (reserved) _total--;
         rethrow;
       }
     }
 
-    // Pool is at max — queue.
+    // Wait for a release when all slots are taken.
     final completer = Completer<MssqlConnection>();
     _pending.add(completer);
     return completer.future.timeout(
@@ -640,12 +638,12 @@ class MssqlPool {
 
   /// Releases a connection back to the pool.
   ///
-  /// When [MssqlPoolConfig.resetOnRelease] is true, runs
-  /// [MssqlConnection.resetSession] (TDS RESETCONNECTION + `SELECT 1`) before
-  /// reuse. Failed resets discard the connection.
+  /// If [MssqlPoolConfig.resetOnRelease] is true, the pool calls
+  /// [MssqlConnection.resetSession] (TDS RESETCONNECTION and `SELECT 1`).
+  /// It discards the connection if the reset fails.
   ///
-  /// If there are pending callers, the connection is handed directly to the
-  /// next waiter. Otherwise it goes to the idle list.
+  /// The next waiting caller gets the connection directly. If nobody is
+  /// waiting, the pool adds it to the idle list.
   Future<void> release(MssqlConnection conn) async {
     if (_closed) {
       _discard(conn);
@@ -666,7 +664,7 @@ class MssqlPool {
         await _replaceDiscardedForPending();
         return;
       }
-      // If pool config pins a database and reset left us elsewhere, USE.
+      // Switch back to the configured database if the reset selected another one.
       if (config.database.isNotEmpty &&
           conn.database.toLowerCase() != config.database.toLowerCase()) {
         final dbOk = await conn.resetDatabase(config.database);
@@ -699,12 +697,12 @@ class MssqlPool {
       }
     }
 
-    // No waiters — keep idle.
+    // Keep the connection idle until the next acquire.
     _idle.add(_IdleEntry(conn));
     _emit(MssqlPoolEventKind.released);
   }
 
-  // ── Convenience query methods ──────────────────────────────────────────────
+  // Query methods
 
   /// Runs [sql] on an acquired connection, releases it when done.
   Future<MssqlResult> query(
@@ -789,7 +787,10 @@ class MssqlPool {
     }
   }
 
-  /// Closes all idle connections and waits for active connections to be released.
+  /// Rejects pending requests and closes idle connections.
+  ///
+  /// Borrowed connections close when callers release them. This future
+  /// completes once the idle connections have closed.
   Future<void> close() async {
     _closed = true;
     _idleTimer?.cancel();
@@ -813,7 +814,7 @@ class MssqlPool {
     await Future.wait(closing, eagerError: false);
   }
 
-  // ── Internals ──────────────────────────────────────────────────────────────
+  // Internals
 
   void _noteAcquired() {
     _acquired++;

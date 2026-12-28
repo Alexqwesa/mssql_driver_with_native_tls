@@ -3,11 +3,10 @@ import 'live_test_gate.dart';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-/// Always On / HA connect options against a normal (non-AG) SQL Server.
-///
-/// Without an AG listener, ApplicationIntent=ReadOnly still logs in (bit set
-/// but no ENVCHANGE routing). FailoverPartner is exercised only when primary
-/// is unreachable. Skips when 127.0.0.1:14330 is down.
+/// Tests Always On options on a standalone SQL Server. Without an AG listener,
+/// ApplicationIntent=ReadOnly sets the login bit but triggers no ENVCHANGE
+/// routing. The driver tries FailoverPartner only if the primary is unreachable.
+/// Live cases skip if the configured server is unreachable.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;

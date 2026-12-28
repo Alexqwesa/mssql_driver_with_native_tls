@@ -18,8 +18,8 @@ work="${MSSQL_NATIVE_BUILD_ROOT:-$root/build/android-native}"
 output="${MSSQL_NATIVE_OUTPUT:-$root/dist/android}"
 jobs="${MSSQL_NATIVE_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
 
-# OpenSSL Configure looks for NDK clang on PATH; without it it falls back to
-# the removed gcc wrappers (aarch64-linux-android-gcc, etc.).
+# OpenSSL Configure needs the NDK clang on PATH. Otherwise it looks for
+# obsolete gcc wrappers such as aarch64-linux-android-gcc.
 host_tag="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)"
 case "$host_tag" in
   linux-x86_64|linux-aarch64|darwin-x86_64|darwin-arm64) ;;

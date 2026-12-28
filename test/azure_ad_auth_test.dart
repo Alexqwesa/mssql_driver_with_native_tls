@@ -4,10 +4,9 @@ import 'package:test/test.dart';
 
 import 'helpers/scripted_tds_server.dart';
 
-/// Offline Azure AD token response parsing (no network).
-///
-/// Complements Login7 FedAuth encode tests — token acquisition HTTP is mocked
-/// by feeding synthetic [http.Response] bodies into [AzureAdAuth.extractAccessToken].
+/// Tests Azure AD token parsing alongside LOGIN7 FedAuth encoding.
+/// Synthetic [http.Response] bodies let [AzureAdAuth.extractAccessToken]
+/// run without a network request.
 void main() {
   test('Azure AD rejects the connection before LOGIN7 when TLS is unavailable',
       () async {

@@ -5,16 +5,12 @@ import 'dart:async';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-/// Live Attention cancel **over TLS** against Docker SQL Edge.
+/// Tests Attention and the doneAttn acknowledgement over TLS using the
+/// test server's self-signed certificate. See [attention_live_test.dart]
+/// for cleartext and [tls_test.dart] for TLS without cancellation.
 ///
-/// Complements [attention_live_test.dart] (encrypt:false) and [tls_test.dart]
-/// (no cancel). Exercises Attention + doneAttn drain on the TDS-wrapped TLS
-/// path used in production.
-///
-/// Requires `dart-mssql` on 127.0.0.1:14330 (password `Strong_test_password_123!`).
-/// Skips when unreachable.
-///
-/// Sources: ms-tds Attention; go-mssqldb cancel; SQL Edge self-signed cert.
+/// The cancellation sequence follows ms-tds Attention and go-mssqldb.
+/// Live cases skip if the configured server is unreachable.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;
@@ -114,8 +110,8 @@ void main() {
         )) {
           rows.add(row['n'] as int);
           if (rows.length == 1) {
-            // Best-effort mid-stream cancel. On a fast local server Attention
-            // may lose the race; the assertion below is connection reuse.
+            // A fast server may finish streaming before Attention arrives.
+            // Check that the connection still works afterward.
             unawaited(conn.cancel());
           }
         }

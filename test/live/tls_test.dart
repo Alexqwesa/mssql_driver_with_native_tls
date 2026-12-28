@@ -3,10 +3,8 @@ import 'live_test_gate.dart';
 import 'package:test/test.dart';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
-// TLS integration tests.
-// Runs against the dart-mssql Docker container on port 14330.
-// Azure SQL Edge ships with a self-signed certificate; we use
-// trustServerCertificate: true to accept it.
+// These TLS tests use trustServerCertificate: true to accept the local
+// SQL Server fixture's self-signed certificate.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;

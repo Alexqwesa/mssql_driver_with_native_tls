@@ -33,8 +33,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          # Chocolatey OpenSSL layouts vary and often break FindOpenSSL on
-          # current CMake; the runner's vcpkg install is stable.
+          # Chocolatey installs OpenSSL in different locations, which can break
+          # FindOpenSSL in current CMake. Use the runner's vcpkg installation.
           vcpkg install openssl:x64-windows-static-md
           $prefix = Join-Path $env:VCPKG_INSTALLATION_ROOT 'installed\x64-windows-static-md'
           if (-not (Test-Path (Join-Path $prefix 'include\openssl\ssl.h'))) {

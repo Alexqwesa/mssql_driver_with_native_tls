@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds statically-OpenSSL-linked macOS and iOS TLS helper dylibs.
+# Build macOS and iOS TLS helper dylibs with statically linked OpenSSL.
 #
 # Default: build every Apple slice. CI may pass individual target names:
 #   macos-arm64 macos-x64 ios-device-arm64 ios-sim-arm64 ios-sim-x64
@@ -143,9 +143,9 @@ build_slice() {
     run_tests=ON
   fi
 
-  # macOS runners still ship Bash 3.2, where expanding an empty array under
-  # `set -u` fails. Keep this array non-empty and append the iOS-only CMake
-  # system setting instead of expanding a separate possibly-empty array.
+  # The Bash 3.2 on macOS runners fails under `set -u` when expanding an
+  # empty array. Append the iOS-only CMake setting to the existing nonempty
+  # array.
   local cmake_args=(
     -S "$root/native"
     -B "$cmake_build"

@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 
-/// MD4 message digest (RFC 1320) — required for NTLM NT hash.
+/// MD4 message digest (RFC 1320) for the NTLM NT hash.
 ///
-/// Not available in `package:crypto`; compact pure-Dart port of the MD4
-/// compression function.
+/// `package:crypto` lacks MD4, so this file implements the compression
+/// function in Dart.
 Uint8List md4(List<int> message) {
   final bitLen = message.length * 8;
   final padLen = (56 - ((message.length + 1) % 64) + 64) % 64;

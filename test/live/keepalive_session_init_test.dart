@@ -7,9 +7,9 @@ import 'package:test/test.dart';
 import 'live_test_config.dart';
 import 'live_test_gate.dart';
 
-/// TCP keepalive + SessionInitSQL (go-mssqldb keepAlive / SessionInitSQL).
-///
-/// Live cases skip when 127.0.0.1:14330 is down.
+/// Tests TCP keepalive and session initialization against SQL Server
+/// (go-mssqldb keepAlive and SessionInitSQL).
+/// Live cases skip if the configured server is unreachable.
 
 final _config = liveTestConfig;
 String get _host => _config.host;

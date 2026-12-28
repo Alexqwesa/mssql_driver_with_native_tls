@@ -3,8 +3,8 @@ import 'live_test_config.dart';
 import 'package:test/test.dart';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
-// Runs against the dart-mssql Docker container on port 14330.
-// Start with:
+// Use the live test setup in README_TESTS.md. For the older standalone
+// SQL Edge example below, set MSSQL_PORT to 14330 to match its port mapping.
 //   docker run -d --name dart-mssql --cap-add SYS_PTRACE \
 //     -e ACCEPT_EULA=1 -e MSSQL_SA_PASSWORD='Strong_test_password_123!' \
 //     -p 127.0.0.1:14330:1433 mcr.microsoft.com/azure-sql-edge:latest
@@ -19,7 +19,7 @@ void main() {
 
   tearDownAll(() async => conn.close());
 
-  // ── Integers ────────────────────────────────────────────────────────────────
+  // Integers
 
   group('integers', () {
     test('TINYINT', () async {
@@ -59,7 +59,7 @@ void main() {
     });
   });
 
-  // ── Floating point ──────────────────────────────────────────────────────────
+  // Floating point
 
   group('floats', () {
     test('REAL', () async {
@@ -74,7 +74,7 @@ void main() {
     });
   });
 
-  // ── Decimal / Numeric ───────────────────────────────────────────────────────
+  // Decimal / Numeric
 
   group('decimal', () {
     test('DECIMAL(9,2) positive', () async {
@@ -117,7 +117,7 @@ void main() {
     });
   });
 
-  // ── Strings ─────────────────────────────────────────────────────────────────
+  // Strings
 
   group('strings', () {
     test('NVARCHAR', () async {
@@ -171,7 +171,7 @@ void main() {
     });
   });
 
-  // ── Binary ──────────────────────────────────────────────────────────────────
+  // Binary
 
   group('binary', () {
     test('VARBINARY', () async {
@@ -193,7 +193,7 @@ void main() {
     });
 
     test('VARBINARY(MAX) large (>4KB PLP)', () async {
-      // 5000 bytes = 'A' (0x41) — forces PLP to span multiple TDS packets
+      // 5000 bytes of 'A' (0x41) force PLP data across multiple TDS packets.
       final r = await conn.query(
           "SELECT CONVERT(varbinary(max), REPLICATE(CAST('A' AS varchar(max)), 5000)) AS v");
       final bytes = r[0]['v'] as List<int>;
@@ -207,7 +207,7 @@ void main() {
     });
   });
 
-  // ── GUID ────────────────────────────────────────────────────────────────────
+  // GUID
 
   group('guid', () {
     test('UNIQUEIDENTIFIER round-trip', () async {
@@ -218,7 +218,7 @@ void main() {
     });
   });
 
-  // ── Money ───────────────────────────────────────────────────────────────────
+  // Money
 
   group('money', () {
     test('MONEY positive', () async {
@@ -248,7 +248,7 @@ void main() {
     });
   });
 
-  // ── Date / Time ─────────────────────────────────────────────────────────────
+  // Date / Time
 
   group('date and time', () {
     test('DATE', () async {
@@ -369,7 +369,7 @@ void main() {
     });
   });
 
-  // ── XML ──────────────────────────────────────────────────────────────────────
+  // XML
 
   group('xml', () {
     test('XML value', () async {
@@ -384,7 +384,7 @@ void main() {
     });
   });
 
-  // ── NULL handling ───────────────────────────────────────────────────────────
+  // NULL handling
 
   group('nulls', () {
     test('NULL int', () async {
@@ -442,7 +442,7 @@ void main() {
     });
   });
 
-  // ── Parameterised queries ───────────────────────────────────────────────────
+  // Parameterised queries
 
   group('parameters', () {
     test('int param', () async {
@@ -491,7 +491,7 @@ void main() {
     });
   });
 
-  // ── Multiple rows ───────────────────────────────────────────────────────────
+  // Multiple rows
 
   group('result sets', () {
     test('multiple rows', () async {
@@ -516,7 +516,7 @@ void main() {
     });
   });
 
-  // ── sql_variant ─────────────────────────────────────────────────────────────
+  // sql_variant
 
   group('sql_variant', () {
     test('NULL sql_variant is null', () async {

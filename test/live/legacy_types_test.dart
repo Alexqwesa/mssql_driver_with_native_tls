@@ -3,12 +3,8 @@ import 'live_test_config.dart';
 import 'package:test/test.dart';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
-// Tests for legacy and less-common SQL Server types.
-// Exercises the _readLongLen branches in type_info.dart:
-//   typeText, typeNText, typeImage, typeVariant
-// Also covers edge cases for decimal, integer, and date boundaries.
-//
-// Runs against the dart-mssql Docker container on port 14330.
+// Checks _readLongLen in type_info.dart for typeText, typeNText, typeImage,
+// and typeVariant, plus decimal, integer, and date boundaries.
 
 late MssqlConnection conn;
 
@@ -20,11 +16,11 @@ void main() {
 
   tearDownAll(() async => conn.close());
 
-  // ── Legacy string types: TEXT / NTEXT ─────────────────────────────────────
+  // Legacy string types: TEXT / NTEXT
   //
-  // Text/NText/Image must be tested using real table columns (not computed
-  // CAST expressions) because only table-backed columns include the TableName
-  // field in COLMETADATA and the text-pointer format in ROW data.
+  // Use table columns for Text, NText, and Image. A computed CAST omits
+  // the table name in COLMETADATA and doesn't test the stored column's
+  // text pointer in ROW data.
 
   group('TEXT and NTEXT (legacy)', () {
     setUpAll(() async {
@@ -63,7 +59,7 @@ void main() {
     });
   });
 
-  // ── Legacy binary type: IMAGE ─────────────────────────────────────────────
+  // Legacy binary type: IMAGE
 
   group('IMAGE (legacy binary)', () {
     setUpAll(() async {
@@ -92,13 +88,12 @@ void main() {
     });
   });
 
-  // ── sql_variant ───────────────────────────────────────────────────────────
+  // sql_variant
 
   group('sql_variant', () {
     test('sql_variant with INT value is consumed without crash', () async {
-      // sql_variant bytes are consumed but returned as raw List<int> (opaque).
       final r = await conn.query('SELECT CAST(42 AS sql_variant) AS v');
-      // Must not throw; value may be List<int> (raw bytes) or a decoded type.
+      // Either raw bytes or a decoded value is valid for this check.
       expect(r[0]['v'], isNotNull);
     });
 
@@ -119,7 +114,7 @@ void main() {
     });
   });
 
-  // ── Date boundary values ──────────────────────────────────────────────────
+  // Date boundary values
 
   group('date boundary values', () {
     test('DATE year 0001 (SQL Server minimum)', () async {
@@ -166,7 +161,7 @@ void main() {
     });
   });
 
-  // ── DateTime parameter round-trips ────────────────────────────────────────
+  // DateTime parameter round-trips
 
   group('DateTime parameter round-trip', () {
     test('UTC DateTime param preserves date and time', () async {
@@ -206,7 +201,7 @@ void main() {
     });
   });
 
-  // ── Integer boundary values ───────────────────────────────────────────────
+  // Integer boundary values
 
   group('integer boundaries', () {
     test('TINYINT max (255)', () async {
@@ -242,7 +237,7 @@ void main() {
     });
   });
 
-  // ── Decimal edge cases ────────────────────────────────────────────────────
+  // Decimal edge cases
 
   group('decimal edge cases', () {
     test('DECIMAL(1,0) — smallest', () async {
@@ -261,7 +256,7 @@ void main() {
     });
   });
 
-  // ── FLOAT edge cases ──────────────────────────────────────────────────────
+  // FLOAT edge cases
 
   group('float edge cases', () {
     test('FLOAT zero', () async {
@@ -280,12 +275,12 @@ void main() {
     });
   });
 
-  // ── Multi-statement DML rowcount accumulation ─────────────────────────────
+  // Multi-statement DML rowcount accumulation
 
   group('multi-statement DML rowcount', () {
     test('two INSERTs in one batch accumulate rowsAffected', () async {
       await conn.execute('CREATE TABLE #multi_dml (v INT)');
-      // Both inserts in one batch — should total 5 affected rows.
+      // The two inserts in this batch should affect five rows in total.
       final n = await conn.execute('INSERT INTO #multi_dml VALUES (1),(2),(3); '
           'INSERT INTO #multi_dml VALUES (4),(5)');
       expect(n, equals(5));
@@ -302,7 +297,7 @@ void main() {
     });
   });
 
-  // ── Large parameters ──────────────────────────────────────────────────────
+  // Large parameters
 
   group('large parameters', () {
     test('binary param >8000 bytes (PLP path)', () async {
@@ -329,7 +324,7 @@ void main() {
     });
   });
 
-  // ── XML column edge cases ─────────────────────────────────────────────────
+  // XML column edge cases
 
   group('xml edge cases', () {
     test('large XML value', () async {

@@ -5,13 +5,10 @@ import 'dart:async';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-/// Extra live Attention cancel scenarios against Docker SQL Edge.
-///
-/// Complements [attention_live_test.dart] / [attention_tls_live_test.dart]:
-/// multi-result cancel, parameterized RPC cancel, and pool acquire/cancel.
-///
-/// Requires `dart-mssql` on 127.0.0.1:14330 (password `Strong_test_password_123!`).
-/// Skips when unreachable.
+/// Tests cancellation during multi-result queries, parameterized RPCs,
+/// and pooled queries. See [attention_live_test.dart] and
+/// [attention_tls_live_test.dart] for the basic Attention exchange.
+/// Live cases skip if the configured server is unreachable.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;

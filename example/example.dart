@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
-// Read connection details from environment variables so no credentials are
-// hardcoded in source. Set them before running:
+// Set connection details in the environment before running this example.
+// Keep credentials out of the source file.
 //   export MSSQL_HOST=localhost
 //   export MSSQL_USER=sa
 //   export MSSQL_PASSWORD=your_password
@@ -12,7 +12,7 @@ String _env(String key, String fallback) =>
     Platform.environment[key] ?? fallback;
 
 void main() async {
-  // ── Single connection ────────────────────────────────────────────────────
+  // Single connection
 
   final conn = await MssqlConnection.connect(
     host: _env('MSSQL_HOST', 'localhost'),
@@ -35,7 +35,7 @@ void main() async {
       print('${row['id']}: ${row['name']}');
     }
 
-    // Execute DML — returns rows affected
+    // DML returns the number of affected rows.
     final n = await conn.execute(
       'UPDATE users SET last_seen = @ts WHERE id = @id',
       {'ts': DateTime.now(), 'id': 1},
@@ -53,7 +53,7 @@ void main() async {
       print(row['message']);
     }
 
-    // Transaction — commits on success, rolls back on exception
+    // The transaction commits on success and rolls back on exception.
     await conn.transaction((c) async {
       await c.execute('INSERT INTO accounts (id, balance) VALUES (1, 100)');
       await c.execute('INSERT INTO accounts (id, balance) VALUES (2, 200)');
@@ -62,7 +62,7 @@ void main() async {
     await conn.close();
   }
 
-  // ── Connection pool ──────────────────────────────────────────────────────
+  // Connection pool
 
   final pool = MssqlPool(MssqlPoolConfig(
     host: _env('MSSQL_HOST', 'localhost'),

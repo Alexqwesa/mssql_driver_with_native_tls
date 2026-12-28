@@ -1,10 +1,10 @@
-/// Thrown when the SQL Server returns an error or the TDS protocol fails.
+/// Thrown when SQL Server reports an error or the TDS protocol fails.
 class MssqlException implements Exception {
   final String message;
   final int errorCode;
   final int? severity;
 
-  /// ERROR token state (1–127), when parsed from the wire.
+  /// ERROR token state (1 to 127), when present.
   final int? state;
 
   /// Server name from the ERROR token, when present.
@@ -16,12 +16,11 @@ class MssqlException implements Exception {
   /// Line number from the ERROR token, when present.
   final int? lineNo;
 
-  /// All errors from the server response, in the order they were received.
+  /// All errors in response order, or an empty list for a single error.
   ///
-  /// A single statement may generate multiple errors (e.g. a CREATE TABLE
-  /// that violates two constraints). The last error becomes [message] /
-  /// [errorCode]; the full list (including that last error) is here.
-  /// Empty when only one error was received.
+  /// One statement can trigger several errors. For example, CREATE TABLE
+  /// can violate two constraints. The last error supplies [message] and
+  /// [errorCode] and also appears at the end of this list.
   final List<MssqlException> precedingErrors;
 
   const MssqlException(

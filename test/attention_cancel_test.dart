@@ -67,7 +67,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
       await buf.sendAttention();
 
-      // 1) Normal final DONE (aborted batch) — no ATTN bit
+      // 1) The aborted batch ends with a normal DONE without the ATTN bit.
       await tdsSend(
         pair.server,
         tdsPacket(

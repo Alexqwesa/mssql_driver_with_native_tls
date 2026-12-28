@@ -3,10 +3,10 @@ import 'package:test/test.dart';
 
 import 'helpers/scripted_tds_server.dart';
 
-/// Offline pool observability surface (stats snapshot + event wiring).
+/// Checks pool statistics and event handlers offline.
 ///
-/// Pattern source: node-mssql / tarn `pool.size` / `available` / `pending` /
-/// `borrowed` plus lifetime counters for LAN ops dashboards.
+/// The API follows node-mssql / tarn `pool.size`, `available`, `pending`, and
+/// `borrowed`, with lifetime counters for monitoring.
 
 void main() {
   test('shutdown during release closes the connection after a successful reset',
@@ -130,7 +130,7 @@ void main() {
         onPoolEvent: (e) => seen = e,
       ));
       expect(pool.onEvent, isNotNull);
-      // Synthesize via public assignable hook path: call the seeded handler.
+      // Invoke the handler that the pool copied from its configuration.
       pool.onEvent!(MssqlPoolEvent(
         kind: MssqlPoolEventKind.created,
         at: DateTime.utc(2024, 1, 1),

@@ -3,9 +3,8 @@ import 'live_test_gate.dart';
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 import 'package:test/test.dart';
 
-/// Live savepoint + isolation tests against Docker SQL Edge.
-///
-/// Skips when 127.0.0.1:14330 is unreachable.
+/// Checks savepoints and transaction isolation against the configured SQL Server.
+/// Live cases skip if the configured server is unreachable.
 
 final _host = liveTestConfig.host;
 final _port = liveTestConfig.port;

@@ -110,9 +110,7 @@ jobs:
           path: native-assets/mssql-tls-ios/
           if-no-files-found: error
 
-  # ════════════════════════════════════════════════════════════════════════════
-  # 1 · Static analysis
-  # ════════════════════════════════════════════════════════════════════════════
+  # Static analysis
   analyze:
     name: Analyze
     needs: [load-release-assets]
@@ -125,11 +123,8 @@ jobs:
       - run: dart pub get
       - run: dart analyze --fatal-warnings
 
-  # ════════════════════════════════════════════════════════════════════════════
-  # 2 · Protocol / API unit tests (no SQL Server required)
-  #     Covers go-mssqldb-style buffer + PreLogin mock-server tests so
-  #     packet-boundary regressions fail fast without Docker.
-  # ════════════════════════════════════════════════════════════════════════════
+  # Protocol and API tests run without SQL Server. The go-mssqldb buffer
+  # and PRELOGIN mock tests catch packet boundary regressions before Docker starts.
   unit:
     name: Unit tests
     needs: [analyze]
@@ -171,9 +166,7 @@ jobs:
             test/typed_values_test.dart \
             --timeout=60s
 
-  # ════════════════════════════════════════════════════════════════════════════
-  # 3b · Forced-TLS stress (custom image with forceencryption=1)
-  # ════════════════════════════════════════════════════════════════════════════
+  # TLS stress tests use a custom image with forceencryption=1.
   test-tls-force:
     name: Test (forceencryption TLS)
     needs: [analyze, unit]
@@ -234,9 +227,7 @@ jobs:
         run: |
           docker compose -f docker-compose.live.yml down -v
 
-  # ════════════════════════════════════════════════════════════════════════════
-  # 3 · Full test suite against a live SQL Server 2022 container
-  # ════════════════════════════════════════════════════════════════════════════
+  # Full suite against a live SQL Server 2022 container
   test:
     name: Test (SQL Server 2022)
     needs: [analyze, unit]
@@ -300,13 +291,10 @@ jobs:
           fail_ci_if_error: true
           use_oidc: true
 
-  # ════════════════════════════════════════════════════════════════════════════
-  # 4 · Publish to pub.dev  (tag pushes only, after tests pass)
+  # Publish the tagged package to pub.dev after tests pass.
   #
-  # One-time setup required:
-  #   pub.dev → package → Settings → "Automated publishing"
-  #   → add this repo + environment name "pub.dev"
-  # ════════════════════════════════════════════════════════════════════════════
+  # In the package settings on pub.dev, open Automated publishing and register
+  # this repository with the environment name "pub.dev".
   publish:
     name: Publish to pub.dev
     needs: [test, test-tls-force, load-release-assets]

@@ -71,7 +71,7 @@ class TdsBuffer {
 
   bool get isTls => _transport.isEncrypted;
 
-  // ── Write API ──────────────────────────────────────────────────────────────
+  // Write API
 
   void beginPacket(int type) {
     _wbuf.clear();
@@ -177,10 +177,10 @@ class TdsBuffer {
     return true;
   }
 
-  /// Sends a TDS Attention packet (ms-tds §2.2.1.7) — empty body, type 6.
+  /// Sends a type 6 Attention packet with an empty body (ms-tds §2.2.1.7).
   ///
-  /// Safe to call while a read is in progress (write path is independent).
-  /// The server acknowledges with DONE where [doneFlagAttn] is set.
+  /// The write can run during a read. SQL Server acknowledges cancellation
+  /// with a DONE token that has [doneFlagAttn] set.
   Future<void> sendAttention({Duration? timeout, void Function()? abort}) {
     final pending = _attentionWrite;
     if (pending != null) return pending.future;
@@ -208,7 +208,7 @@ class TdsBuffer {
     return sent.future;
   }
 
-  // ── Read API ───────────────────────────────────────────────────────────────
+  // Read API
 
   /// Read the next TDS packet off the wire and fill [_rbuf].
   Future<void> _readNextPacket() async {
@@ -235,9 +235,9 @@ class TdsBuffer {
       throw StateError('Connection closed mid-packet body');
     }
 
-    // Preserve unread bytes when a multi-byte read straddles a packet
-    // boundary (go-mssqldb / PR #3). Without this, leftover bytes in
-    // `_rbuf` are discarded and length prefixes / tokens desync.
+    // Keep unread bytes when a multi-byte read crosses a packet boundary
+    // (go-mssqldb / PR #3). Dropping them from `_rbuf` would misalign
+    // length prefixes and tokens.
     final remaining = _rbuf.length - _rpos;
     if (remaining > 0) {
       final merged = Uint8List(remaining + newBody.length);

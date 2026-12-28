@@ -14,13 +14,13 @@ class FedAuthInfo {
 
 /// Azure AD authentication for Azure SQL Database.
 ///
-/// Acquires a bearer token from the Azure AD token endpoint and passes it
-/// to LOGIN7 via the FedAuth feature extension (ms-tds §2.2.6.3 FeatureExt).
+/// LOGIN7 sends the bearer token in the FedAuth feature extension
+/// (ms-tds §2.2.6.3 FeatureExt).
 ///
-/// Supported flows:
-///   - [fromUsernamePassword] – Resource Owner Password Credentials (ROPC)
-///   - [fromClientSecret]     – Client Credentials (service-to-service)
-///   - [fromToken]            – Pre-acquired bearer token (bring your own)
+/// Use [fromToken] if you already have a token. For service-to-service
+/// authentication, [fromClientSecret] requests a token with client credentials.
+/// The legacy [fromUsernamePassword] flow uses Resource Owner Password
+/// Credentials (ROPC).
 class AzureAdAuth {
   final String bearerToken;
 
@@ -122,8 +122,8 @@ class AzureAdAuth {
 
 /// A structured failure returned by the Microsoft Entra token endpoint.
 ///
-/// The exception intentionally excludes the raw response body, which may be
-/// logged by callers and can contain unrelated gateway diagnostics.
+/// Callers may log this exception, so it omits the raw response body and
+/// any unrelated gateway diagnostics it contains.
 class AzureAdTokenException implements Exception {
   final int statusCode;
   final String error;

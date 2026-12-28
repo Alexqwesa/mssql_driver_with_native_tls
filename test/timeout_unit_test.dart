@@ -16,7 +16,7 @@ void main() {
     final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(listener.close);
 
-    // Accept TCP but never send PRELOGIN — handshake must not hang forever.
+    // Accept TCP and withhold PRELOGIN to force a handshake timeout.
     listener.listen((socket) {
       socket.listen((_) {}, onError: (_) {}, cancelOnError: true);
     });
