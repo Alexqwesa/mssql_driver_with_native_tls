@@ -15,12 +15,10 @@ import 'dart:io';
 
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
-// The benchmark defaults to port 14330. Set MSSQL_PORT to 14334 for the
-// current live test containers. The example below uses the default port.
-//   export MSSQL_HOST=127.0.0.1 MSSQL_PORT=14330
-//   export MSSQL_USER=sa MSSQL_PASSWORD=your_password MSSQL_DATABASE=master
+import 'test_sql_target.dart';
+
 final _host = Platform.environment['MSSQL_HOST'] ?? '127.0.0.1';
-final _port = int.parse(Platform.environment['MSSQL_PORT'] ?? '14330');
+final _port = int.parse(Platform.environment['MSSQL_PORT'] ?? '14334');
 final _user = Platform.environment['MSSQL_USER'] ?? 'sa';
 final _pass = Platform.environment['MSSQL_PASSWORD'] ?? '';
 final _db = Platform.environment['MSSQL_DATABASE'] ?? 'master';
@@ -232,6 +230,7 @@ Future<void> benchPool() async {
 }
 
 void main() async {
+  verifyLiveTargets();
   print('mssql driver profiling benchmark');
   print('host=$_host:$_port  iterations=$_iters  warmup=$_warmup');
 

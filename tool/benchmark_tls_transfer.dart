@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:mssql_driver_with_native_tls/mssql_driver_with_native_tls.dart';
 
+import 'test_sql_target.dart';
+
 /// Payload throughput, excluding TDS framing, TLS overhead, and table creation.
 Future<({Duration bulk, Duration stream, int bytes})> benchmarkTlsTransfer(
   MssqlConnection conn,
@@ -53,6 +55,7 @@ Future<({Duration bulk, Duration stream, int bytes})> benchmarkTlsTransfer(
 }
 
 Future<void> main(List<String> args) async {
+  verifyLiveTargets();
   final rows = args.isEmpty ? 32768 : int.parse(args.single);
   final env = Platform.environment;
   final conn = await MssqlConnection.connect(
@@ -60,7 +63,7 @@ Future<void> main(List<String> args) async {
     port: int.parse(env['MSSQL_PORT'] ?? '14334'),
     user: env['MSSQL_USER'] ?? 'sa',
     password: env['MSSQL_PASSWORD']!,
-    database: env['MSSQL_DATABASE'] ?? 'tempdb',
+    database: env['MSSQL_DATABASE'] ?? 'master',
     encrypt: true,
     trustServerCertificate: env['MSSQL_TRUST_SERVER_CERTIFICATE'] == '1',
   );

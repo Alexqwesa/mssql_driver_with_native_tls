@@ -4,9 +4,13 @@ import 'dart:typed_data';
 import 'package:async/async.dart';
 import 'package:mssql_driver_with_native_tls/src/tds/constants.dart';
 
+import 'test_sql_target.dart';
+
 void main() async {
+  verifyLiveTargets();
   print('1. Connecting TCP...');
-  final socket = await Socket.connect('127.0.0.1', 14330);
+  final port = int.parse(Platform.environment['MSSQL_PORT'] ?? '14334');
+  final socket = await Socket.connect('127.0.0.1', port);
   print('   TCP connected');
 
   final reader = ChunkedStreamReader<int>(socket);
@@ -79,8 +83,7 @@ void main() async {
 
   print('3. Reading PRELOGIN response...');
   final (rType, rBody) = await readPacket();
-  print(
-      '   type=$rType body=${rBody.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ')}');
+  print('   type=$rType size=${rBody.length}');
 
   // Parse encryption byte from response
   int encByte = 2; // default: not supported
@@ -134,14 +137,8 @@ void main() async {
             (body[pos + 3] << 24);
         final state = body[pos + 4];
         final cls = body[pos + 5];
-        final msgLen = body[pos + 6] | (body[pos + 7] << 8);
-        final msgBytes = body.sublist(pos + 8, pos + 8 + msgLen * 2);
-        final msg = String.fromCharCodes([
-          for (int j = 0; j < msgBytes.length; j += 2)
-            msgBytes[j] | (msgBytes[j + 1] << 8)
-        ]);
         print(
-            '     ${tok == 0xAA ? "ERROR" : "INFO"} #$number class=$cls state=$state msg="$msg"');
+            '     ${tok == 0xAA ? "ERROR" : "INFO"} #$number class=$cls state=$state');
         pos += len;
       } else {
         // Stop at an unknown token because its length is unknown.
