@@ -137,7 +137,7 @@ jobs:
       - run: bash tool/stage_ci_native_tls.sh native-assets
       - name: Create Linux smoke application
         run: |
-          flutter create \
+          flutter create --empty --no-pub \
             --platforms=linux \
             --org dev.mssql \
             --project-name mssql_flutter_smoke \
@@ -189,7 +189,7 @@ jobs:
       - name: Create Windows smoke application
         shell: pwsh
         run: |
-          flutter create `
+          flutter create --empty --no-pub `
             --platforms=windows `
             --org dev.mssql `
             --project-name mssql_flutter_smoke `
@@ -249,7 +249,7 @@ jobs:
       - run: bash tool/stage_ci_native_tls.sh native-assets
       - name: Create Android smoke application
         run: |
-          flutter create \
+          flutter create --empty --no-pub \
             --platforms=android \
             --org dev.mssql \
             --project-name mssql_flutter_smoke \
@@ -407,7 +407,7 @@ jobs:
       - run: bash tool/stage_ci_native_tls.sh native-assets
       - name: Create smoke application
         run: |
-          flutter create \
+          flutter create --empty --no-pub \
             --platforms=macos \
             --org dev.mssql \
             --project-name mssql_apple_smoke \
@@ -482,7 +482,7 @@ jobs:
       - run: bash tool/stage_ci_native_tls.sh native-assets
       - name: Create smoke application
         run: |
-          flutter create \
+          flutter create --empty --no-pub \
             --platforms=ios \
             --org dev.mssql \
             --project-name mssql_apple_smoke \
