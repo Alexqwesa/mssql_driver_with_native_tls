@@ -58,6 +58,5 @@ class MssqlProcedureResult {
 
   @override
   String toString() =>
-      'MssqlProcedureResult(returnStatus: $returnStatus, '
-      'output: $output, sets: ${resultSets.length})';
+      'MssqlProcedureResult(outputs: ${output.length}, sets: ${resultSets.length})';
 }

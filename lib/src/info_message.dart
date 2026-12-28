@@ -37,7 +37,7 @@ class MssqlInfoMessage {
 
   @override
   String toString() =>
-      'MssqlInfoMessage($number, sev=$severity): $message';
+      'MssqlInfoMessage($number, sev=$severity)';
 }
 
 /// Identifies SQL Server and network failures that may succeed on retry.

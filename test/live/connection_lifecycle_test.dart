@@ -334,10 +334,10 @@ void main() {
       expect(r[0].length, equals(4));
     });
 
-    test('MssqlRow.toString shows name-value pairs', () async {
+    test('MssqlRow.toString omits names and values', () async {
       final r = await conn.query('SELECT 42 AS answer');
-      expect(r[0].toString(), contains('answer'));
-      expect(r[0].toString(), contains('42'));
+      expect(r[0].toString(), isNot(contains('answer')));
+      expect(r[0].toString(), isNot(contains('42')));
     });
 
     test('MssqlRow unknown column throws ArgumentError', () async {

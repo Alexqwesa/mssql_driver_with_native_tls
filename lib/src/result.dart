@@ -30,13 +30,7 @@ class MssqlRow {
   int get length => _values.length;
 
   @override
-  String toString() {
-    final pairs = [
-      for (int i = 0; i < _columns.length; i++)
-        '${_columns[i].name}: ${_values[i]}'
-    ];
-    return '{${pairs.join(', ')}}';
-  }
+  String toString() => 'MssqlRow($length columns)';
 }
 
 /// The result of a single SELECT (or DML) statement.

@@ -91,7 +91,15 @@ class MssqlConnectionString {
     }
     final lower = trimmed.toLowerCase();
     if (lower.startsWith('sqlserver://') || lower.startsWith('mssql://')) {
-      return MssqlConnectionString._fromUrl(trimmed);
+      try {
+        return MssqlConnectionString._fromUrl(trimmed);
+      } on FormatException catch (error) {
+        // SDK URI decoding failures may carry the full URL in source.
+        if (error.source == null) rethrow;
+        throw const FormatException('Invalid SQL Server URL');
+      } on ArgumentError {
+        throw const FormatException('Invalid SQL Server URL encoding');
+      }
     }
     return MssqlConnectionString._fromAdo(trimmed);
   }

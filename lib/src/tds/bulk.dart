@@ -188,8 +188,7 @@ class BulkLoad {
             rethrow;
           }
           throw ArgumentError(
-            'Invalid value for row $rowIndex column "${column.name}": '
-            '$error',
+            'Invalid value for row $rowIndex column "${column.name}"',
           );
         }
       }

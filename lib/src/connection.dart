@@ -1106,15 +1106,15 @@ class MssqlConnection {
   Future<MssqlConnection> _open() async {
     try {
       return await _openWithFailover();
-    } on SocketException catch (e) {
+    } on SocketException {
       unawaited(_forceClose());
-      throw MssqlException('TCP connect failed: $e');
+      throw const MssqlException('TCP connect failed');
     } on MssqlException {
       await _forceClose();
       rethrow;
-    } catch (error) {
+    } catch (_) {
       unawaited(_forceClose());
-      throw MssqlException('Login handshake failed: $error');
+      throw const MssqlException('Login handshake failed');
     }
   }
 
@@ -1194,9 +1194,9 @@ class MssqlConnection {
     } on MssqlProtocolLimitException {
       unawaited(_forceClose());
       rethrow;
-    } on SocketException catch (e) {
+    } on SocketException {
       unawaited(_forceClose());
-      throw MssqlException('TCP connect failed: $e');
+      throw const MssqlException('TCP connect failed');
     }
   }
 

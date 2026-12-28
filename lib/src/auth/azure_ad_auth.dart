@@ -29,7 +29,7 @@ class AzureAdAuth {
   /// Use a pre-acquired bearer token.
   factory AzureAdAuth.fromToken(String token) {
     if (token.trim().isEmpty) {
-      throw ArgumentError.value(token, 'token', 'must not be empty');
+      throw ArgumentError('Token must not be empty');
     }
     return AzureAdAuth._(token);
   }
@@ -136,15 +136,5 @@ class AzureAdTokenException implements Exception {
   });
 
   @override
-  String toString() {
-    final detail = description == null ? '' : ': ${_sanitize(description!)}';
-    return 'AzureAdTokenException(HTTP $statusCode, $error)$detail';
-  }
-
-  static String _sanitize(String value) {
-    final singleLine = value.replaceAll(RegExp(r'[\r\n]+'), ' ');
-    return singleLine.length <= 512
-        ? singleLine
-        : '${singleLine.substring(0, 512)}...';
-  }
+  String toString() => 'AzureAdTokenException(HTTP $statusCode)';
 }

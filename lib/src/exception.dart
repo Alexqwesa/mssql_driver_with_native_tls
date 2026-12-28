@@ -35,7 +35,7 @@ class MssqlException implements Exception {
   });
 
   @override
-  String toString() => 'MssqlException($errorCode): $message';
+  String toString() => 'MssqlException(code=$errorCode, severity=$severity, state=$state)';
 }
 
 /// Thrown when a server-controlled TDS size exceeds [MssqlProtocolLimits].

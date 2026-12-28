@@ -6,21 +6,37 @@ import 'package:mssql_driver_with_native_tls/src/tds/type_info.dart';
 // Tests result.dart and exception.dart directly without SQL Server.
 
 void main() {
+  test('diagnostics omit untrusted text, output parameters and credentials', () {
+    const marker = 'sensitive-fixture';
+    const info = MssqlInfoMessage(number: 1, state: 1, severity: 0,
+        message: marker, serverName: marker, procName: marker, lineNo: 3);
+    const auth = AzureAdTokenException(statusCode: 400, error: marker, description: marker);
+    const proc = MssqlProcedureResult(returnStatus: 0, output: {'x': marker}, resultSets: []);
+    expect('$info $auth $proc', isNot(contains(marker)));
+    expect(proc.output['x'], marker);
+    for (final value in ['Server=localhost;$marker', 'sqlserver://$marker@host:bad']) {
+      expect(() => MssqlConnectionString.parse(value),
+          throwsA(isA<FormatException>().having((e) => e.toString(), 'message',
+              isNot(contains(marker)))));
+    }
+  });
+
   // MssqlException
 
   group('MssqlException', () {
-    test('toString includes error code and message', () {
+    test('toString includes only safe error metadata', () {
       final e = MssqlException('syntax error near FROM', errorCode: 102);
       final s = e.toString();
       expect(s, contains('102'));
-      expect(s, contains('syntax error near FROM'));
+      expect(s, isNot(contains('syntax error near FROM')));
+      expect(e.message, 'syntax error near FROM');
     });
 
     test('default errorCode is 0', () {
       final e = MssqlException('connection refused');
       expect(e.errorCode, equals(0));
       expect(e.toString(), contains('0'));
-      expect(e.toString(), contains('connection refused'));
+      expect(e.toString(), isNot(contains('connection refused')));
     });
 
     test('is an Exception', () {
@@ -95,11 +111,9 @@ void main() {
       expect(row.length, equals(3));
     });
 
-    test('toString contains column/value pairs', () {
+    test('toString omits names and data', () {
       final s = row.toString();
-      expect(s, contains('id'));
-      expect(s, contains('42'));
-      expect(s, contains('Alice'));
+      expect(s, 'MssqlRow(3 columns)');
     });
 
     test('unknown column name throws ArgumentError', () {

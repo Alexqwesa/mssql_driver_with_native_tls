@@ -52,7 +52,8 @@ void main() {
         throwsA(isA<AzureAdTokenException>()
             .having((e) => e.statusCode, 'statusCode', 401)
             .having((e) => e.error, 'error', 'invalid_client')
-            .having((e) => e.toString(), 'message', contains('bad secret'))
+            .having((e) => e.description, 'description', contains('bad secret'))
+            .having((e) => e.toString(), 'message', isNot(contains('bad secret')))
             .having(
                 (e) => e.toString(), 'message', isNot(contains('internal')))),
       );

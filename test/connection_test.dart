@@ -12,7 +12,7 @@ void main() {
     test('toString includes code', () {
       final e = MssqlException('syntax error', errorCode: 102);
       expect(e.toString(), contains('102'));
-      expect(e.toString(), contains('syntax error'));
+      expect(e.toString(), isNot(contains('syntax error')));
     });
 
     test('protocol limit exception is an MssqlException', () {
