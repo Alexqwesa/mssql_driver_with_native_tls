@@ -66,6 +66,12 @@ Options:
     }
   }
 
+  if (!RegExp(r'^v[0-9]+\.[0-9]+\.[0-9]+$').hasMatch(tag)) {
+    stderr.writeln('Expected a vX.Y.Z release tag.');
+    exitCode = 64;
+    return;
+  }
+
   final found = <String, String>{};
   final missing = <String>[];
   for (final target in _targets) {
@@ -109,46 +115,14 @@ Options:
 
   if (check) {
     var ok = true;
-    final tagMatches = nativeTlsPinnedReleaseTag == tag;
-    if (!tagMatches) {
-      final msg =
-          'Pinned release tag is $nativeTlsPinnedReleaseTag but package '
-          'expects $tag. Commit an updated pin manifest before tagging.';
-      if (requireAll) {
-        stderr.writeln(msg);
-        ok = false;
-      } else {
-        stdout.writeln('warn  $msg (skipping digest compare)');
-        stdout.writeln('Pin check passed for $tag (incomplete / prep).');
-        return;
-      }
+    if (nativeTlsPinnedReleaseTag != tag) {
+      stderr.writeln('Expected $tag, found $nativeTlsPinnedReleaseTag.');
+      ok = false;
     }
     for (final entry in found.entries) {
-      final pinned = nativeTlsPinnedSha256[entry.key];
-      if (pinned == null || pinned.isEmpty) {
-        final msg = 'Missing in-repo pin for ${entry.key}';
-        if (requireAll) {
-          stderr.writeln(msg);
-          ok = false;
-        } else {
-          stdout.writeln('warn  $msg');
-        }
-        continue;
-      }
-      if (pinned != entry.value) {
-        final msg =
-            'Pin mismatch for ${entry.key}: in-repo $pinned vs artifact '
-            '${entry.value}';
-        // Branch/PR rebuilds are not bit-identical to the Release pin build.
-        // Only --require-all (tag / release verification) fails the job.
-        if (requireAll) {
-          stderr.writeln(msg);
-          ok = false;
-        } else {
-          stdout.writeln(
-            'warn  $msg (run the Release workflow to refresh pins)',
-          );
-        }
+      if (nativeTlsPinnedSha256[entry.key] != entry.value) {
+        stderr.writeln('Missing or mismatched pin for ${entry.key}.');
+        ok = false;
       } else {
         stdout.writeln('ok    ${entry.key}');
       }
@@ -194,10 +168,9 @@ File? _locateLibrary({
     candidates.addAll([
       File.fromUri(fromDir.uri.resolve('$zipStem/${asset.libraryPathInZip}')),
       File.fromUri(fromDir.uri.resolve(asset.libraryPathInZip)),
-      File.fromUri(fromDir.uri.resolve(asset.libraryFileName)),
     ]);
   }
-  if (asset.localPackageRelativePath != null) {
+  if (fromDir == null && asset.localPackageRelativePath != null) {
     candidates.add(
       File.fromUri(root.uri.resolve(asset.localPackageRelativePath!)),
     );
