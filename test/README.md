@@ -66,7 +66,7 @@ $env:MSSQL_HOST = '127.0.0.1'
 $env:MSSQL_PORT = '14334'
 $env:MSSQL_FORCE_TLS_PORT = '14335'
 $env:MSSQL_USER = 'sa'
-$env:MSSQL_PASSWORD = 'Strong_test_password_123!'
+$env:MSSQL_PASSWORD = $env:MSSQL_SA_PASSWORD
 dart test test/live --concurrency=1
 ```
 

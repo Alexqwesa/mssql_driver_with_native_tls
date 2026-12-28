@@ -1,9 +1,18 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $compose = Join-Path $root 'docker-compose.matrix.yml'
+$savedEnvironment = @{}
+foreach ($name in @('MSSQL_SA_PASSWORD','SQLCMDPASSWORD','MSSQL_LIVE_TESTS','MSSQL_HOST',
+    'MSSQL_PORT','MSSQL_FORCE_TLS_PORT','MSSQL_ENCRYPT','MSSQL_USER','MSSQL_PASSWORD',
+    'MSSQL_TRUST_SERVER_CERTIFICATE')) {
+    $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
+}
 $password = $env:MSSQL_SA_PASSWORD
 if ([string]::IsNullOrWhiteSpace($password)) {
-    $password = 'Strong_test_password_123!'
+    $bytes = New-Object byte[] 24
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    $password = 'Aa1!' + [Convert]::ToBase64String($bytes)
 }
 
 $matrixImages = @(
@@ -28,7 +37,7 @@ function Wait-SqlServer([string]$Container) {
         $previousErrorAction = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
         try {
-            & docker exec $Container $sqlcmd -S localhost -U sa -P $password -C -Q 'SELECT/**/1;' *> $null
+            & docker exec -e SQLCMDPASSWORD $Container $sqlcmd -S localhost -U sa -C -Q 'SELECT/**/1;' *> $null
             $sqlcmdExitCode = $LASTEXITCODE
         } finally {
             $ErrorActionPreference = $previousErrorAction
@@ -36,7 +45,6 @@ function Wait-SqlServer([string]$Container) {
         if ($sqlcmdExitCode -eq 0) { return }
         Start-Sleep -Seconds 2
     }
-    & docker compose -f $compose logs
     throw "SQL Server container did not become ready: $Container"
 }
 
@@ -76,6 +84,8 @@ function Remove-StaleMatrixContainers {
 
 try {
     Push-Location $root
+    $env:MSSQL_SA_PASSWORD = $password
+    $env:SQLCMDPASSWORD = $password
     Write-Host 'Building native TLS library and running C++ tests...'
     & (Join-Path $PSScriptRoot 'build_native.ps1')
     # Run test/live once per SQL Server version below. Exclude it here
@@ -141,6 +151,9 @@ try {
         }
     }
 } finally {
+    foreach ($name in $savedEnvironment.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name])
+    }
     Pop-Location
     Write-Host ''
     Write-Host 'SQL Server matrix containers were kept for reuse.'

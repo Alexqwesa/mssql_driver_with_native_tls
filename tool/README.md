@@ -97,7 +97,7 @@ Use the same Docker container as the live tests. The benchmark connects with
 $env:MSSQL_HOST = "127.0.0.1"
 $env:MSSQL_PORT = "14334"
 $env:MSSQL_USER = "sa"
-$env:MSSQL_PASSWORD = "Strong_test_password_123!"
+$env:MSSQL_PASSWORD = $env:MSSQL_SA_PASSWORD
 $env:MSSQL_DATABASE = "master"
 
 dart pub get
@@ -110,7 +110,7 @@ dart run tool/profile_bench.dart
 export MSSQL_HOST=127.0.0.1
 export MSSQL_PORT=14334
 export MSSQL_USER=sa
-export MSSQL_PASSWORD='Strong_test_password_123!'
+export MSSQL_PASSWORD="$MSSQL_SA_PASSWORD"
 export MSSQL_DATABASE=master
 
 dart pub get

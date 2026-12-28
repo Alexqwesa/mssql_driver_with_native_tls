@@ -143,7 +143,7 @@ docker compose --env-file .env -f docker-compose.live.yml up -d --build
 $env:MSSQL_LIVE_TESTS = '1'
 $env:MSSQL_HOST = '127.0.0.1'
 $env:MSSQL_USER = 'sa'
-$env:MSSQL_PASSWORD = 'Strong_test_password_123!'
+$env:MSSQL_PASSWORD = $env:MSSQL_SA_PASSWORD
 $env:MSSQL_TRUST_SERVER_CERTIFICATE = '1'
 # Defaults: MSSQL_PORT=14334, MSSQL_ENCRYPT=0
 
@@ -182,7 +182,7 @@ To run those steps manually, start Compose before enabling live tests.
 cp -n .env.example .env
 docker compose --env-file .env -f docker-compose.live.yml up -d --build
 export MSSQL_LIVE_TESTS=1 MSSQL_HOST=127.0.0.1 \
-  MSSQL_USER=sa MSSQL_PASSWORD='Strong_test_password_123!' \
+  MSSQL_USER=sa MSSQL_PASSWORD="$MSSQL_SA_PASSWORD" \
   MSSQL_TRUST_SERVER_CERTIFICATE=1
 dart test test/live --concurrency=1
 ```

@@ -11,10 +11,10 @@ services:
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer
-      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:-Strong_test_password_123!}"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a disposable test password}"
     ports:
       # Port 14334 avoids conflicts with local SQL Server (1433) and CI (14333).
-      - "14334:1433"
+      - "127.0.0.1:14334:1433"
 
   # Run the forced-TLS stress suite (forceencryption=1) beside sqlserver
   # so both suites can run without switching configurations.
@@ -29,8 +29,8 @@ services:
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer
-      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:-Strong_test_password_123!}"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a disposable test password}"
     ports:
-      - "14335:1433"
+      - "127.0.0.1:14335:1433"
     volumes:
       - ./docker/live/mssql.forceencryption.conf:/var/opt/mssql/mssql.conf:ro

@@ -9,7 +9,7 @@ Future<void> main() async {
     host: '127.0.0.1',
     port: 14334,
     user: 'sa',
-    password: 'Strong_test_password_123!',
+    password: Platform.environment['MSSQL_PASSWORD']!,
     database: 'master',
     encrypt: false,
     queryTimeout: const Duration(seconds: 3),

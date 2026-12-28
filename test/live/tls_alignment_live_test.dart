@@ -127,7 +127,7 @@ Future<MssqlConnection> _connect() {
     host: env['MSSQL_HOST'] ?? '127.0.0.1',
     port: int.parse(env['MSSQL_PORT'] ?? '14334'),
     user: env['MSSQL_USER'] ?? 'sa',
-    password: env['MSSQL_PASSWORD'] ?? 'Strong_test_password_123!',
+    password: env['MSSQL_PASSWORD']!,
     database: env['MSSQL_DATABASE'] ?? 'master',
     encrypt: true,
     trustServerCertificate: true,

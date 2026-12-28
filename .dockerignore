@@ -1,0 +1,8 @@
+**
+!docker/
+!docker/live/
+!docker/live/Dockerfile
+!docker/live/mssql.conf
+!docker/live/certs/
+!docker/live/certs/server.key
+!docker/live/certs/server.pem

@@ -177,35 +177,13 @@ jobs:
         with: { sdk: stable }
       - uses: ./.github/actions/stage-ci-native-tls
       - run: dart pub get
-      - name: Start live SQL Servers (optional TLS + forceencryption)
-        run: |
-          docker compose --env-file .env.example \
-            -f docker-compose.live.yml \
-            up -d --build
-      - name: Wait for optional and force-encryption SQL Servers
-        run: |
-          for i in $(seq 1 60); do
-            if docker exec mssql-dart-live /opt/mssql-tools18/bin/sqlcmd \
-              -S localhost -U sa -P 'Strong_test_password_123!' \
-              -Q 'SELECT 1' -No -C >/dev/null 2>&1 \
-              && docker exec mssql-dart-live-force-tls /opt/mssql-tools18/bin/sqlcmd \
-              -S localhost -U sa -P 'Strong_test_password_123!' \
-              -Q 'SELECT 1' -No -C >/dev/null 2>&1; then
-              echo "both SQL Servers are ready"
-              exit 0
-            fi
-            echo "waiting ($i)..."
-            sleep 5
-          done
-          echo "SQL Server did not become ready"
-          docker compose -f docker-compose.live.yml logs
-          exit 1
+      - name: Start isolated SQL Server pair
+        run: bash .github/scripts/start_test_sql.sh
       - name: Run force-encryption TLS stress
         env:
           MSSQL_LIVE_TESTS: "1"
           MSSQL_HOST: "127.0.0.1"
           MSSQL_USER: "sa"
-          MSSQL_PASSWORD: "Strong_test_password_123!"
           MSSQL_TRUST_SERVER_CERTIFICATE: "1"
         run: |
           set -o pipefail
@@ -220,7 +198,6 @@ jobs:
         env:
           MSSQL_LIVE_TESTS: "1"
           MSSQL_PORT: "14335"
-          MSSQL_PASSWORD: "Strong_test_password_123!"
         run: dart test test/live/tls_slow_consumer_test.dart --reporter=expanded
       - name: Tear down
         if: always()
@@ -236,35 +213,20 @@ jobs:
       contents: read
       id-token: write
 
-    services:
-      mssql:
-        image: mcr.microsoft.com/mssql/server:2022-latest
-        env:
-          ACCEPT_EULA: "Y"
-          MSSQL_SA_PASSWORD: "Strong_test_password_123!"
-          MSSQL_PID: Developer
-        ports:
-          - "14333:1433"
-        options: >-
-          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Strong_test_password_123!' -Q 'SELECT 1' -No -C"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 15
-          --health-start-period 30s
-
     steps:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with: { sdk: stable }
       - uses: ./.github/actions/stage-ci-native-tls
       - run: dart pub get
+      - name: Start isolated SQL Server pair
+        run: bash .github/scripts/start_test_sql.sh
       - name: Run tests
         env:
           MSSQL_LIVE_TESTS: "1"
           MSSQL_HOST: "127.0.0.1"
-          MSSQL_PORT: "14333"
+          MSSQL_PORT: "14334"
           MSSQL_USER: "sa"
-          MSSQL_PASSWORD: "Strong_test_password_123!"
         run: |
           set -o pipefail
           # Exclude standalone scripts that don't use package:test
@@ -279,6 +241,9 @@ jobs:
           dart test $TEST_FILES --timeout=90s --reporter=expanded --coverage=coverage \
             | tee sql-server-test.log
           ! grep -Eq '~[1-9][0-9]*' sql-server-test.log
+      - name: Stop disposable SQL Servers
+        if: always()
+        run: docker compose -f docker-compose.live.yml down -v
       - name: Format Dart coverage
         run: dart run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info --packages=.dart_tool/package_config.json --report-on=lib
       - name: Upload coverage to Codecov

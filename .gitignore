@@ -15,3 +15,11 @@ pubspec.lock
 coverage/
 .env
 /native/bin/
+/.run/
+/dist/
+/native-assets/
+/release-zips/
+/release-binaries/
+.env.*
+!.env.example
+pubspec_overrides.yaml

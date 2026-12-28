@@ -101,7 +101,7 @@ void main() async {
 
   // LOGIN7
   print('4. Sending LOGIN7...');
-  final login7 = _buildLogin7('127.0.0.1', 'sa', 'Knex_Test1!', 'master');
+  final login7 = _buildLogin7('127.0.0.1', 'sa', Platform.environment['MSSQL_PASSWORD']!, 'master');
   sendPacket(packLogin7, login7);
   await socket.flush();
 
